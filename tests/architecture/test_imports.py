@@ -14,7 +14,24 @@ TABLE = {
     "conformance": {"engine", "instruments", "contracts"},
 }
 
-FORBIDDEN = {"sqlite3", "socket", "ssl", "http", "urllib", "requests", "httpx"}
+FORBIDDEN = {
+    "aiohttp",
+    "ftplib",
+    "http",
+    "httpx",
+    "imaplib",
+    "poplib",
+    "requests",
+    "smtplib",
+    "socket",
+    "socketserver",
+    "sqlite3",
+    "ssl",
+    "urllib",
+    "urllib3",
+    "websockets",
+    "xmlrpc",
+}
 
 FOLDERS = sorted(TABLE)
 
@@ -86,8 +103,15 @@ def check_imports(root):
         return [f"trading_core folder not found in {root}"]
     if (core / "__init__.py").exists():
         violations.append("trading_core/__init__.py must not exist")
+    for folder in FOLDERS:
+        if not (core / folder / "__init__.py").is_file():
+            violations.append(f"missing trading_core folder: {folder}")
     for child in sorted(core.iterdir()):
-        if not child.is_dir() or child.name == "__pycache__":
+        if child.name in {"__init__.py", "__pycache__"}:
+            continue
+        if child.is_file():
+            if child.suffix == ".py":
+                violations.append(f"loose file in trading_core: {child.name}")
             continue
         if child.name not in TABLE:
             violations.append(f"unknown trading_core folder: {child.name}")
@@ -265,6 +289,33 @@ def test_unknown_folder_fails(tmp_path):
     write(src, "trading_core/weird/thing.py", "value = 1\n")
     violations = check_imports(src)
     assert any("weird" in violation for violation in violations)
+
+
+@pytest.mark.parametrize("folder", FOLDERS)
+def test_missing_folder_fails(tmp_path, folder):
+    src = tmp_path / "src"
+    write_all_folders(src)
+    (src / "trading_core" / folder / "__init__.py").unlink()
+    violations = check_imports(src)
+    assert violations == [f"missing trading_core folder: {folder}"]
+
+
+def test_loose_file_in_trading_core_fails(tmp_path):
+    src = tmp_path / "src"
+    write_all_folders(src)
+    write(src, "trading_core/loose.py", "value = 1\n")
+    write(src, "trading_core/AGENTS.md", "")
+    violations = check_imports(src)
+    assert violations == ["loose file in trading_core: loose.py"]
+
+
+@pytest.mark.parametrize("module", ["ftplib", "smtplib", "aiohttp"])
+def test_less_common_network_module_fails(tmp_path, module):
+    src = tmp_path / "src"
+    write_all_folders(src)
+    write(src, "trading_core/candles/net.py", f"import {module}\n")
+    violations = check_imports(src)
+    assert any(module in violation for violation in violations)
 
 
 def test_missing_trading_core_fails(tmp_path):
