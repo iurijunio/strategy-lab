@@ -9,6 +9,7 @@ description = "Day trade strategy mining and validation platform"
 requires-python = "==3.13.*"
 dependencies = [
     "pydantic>=2.0",
+    "tzdata>=2024.1",
 ]
 
 [project.scripts]
