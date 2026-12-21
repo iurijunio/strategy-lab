@@ -1,0 +1,208 @@
+import json
+
+import pytest
+
+from strategy_lab.config.models import DeviceConfig
+
+USER_FILE = "configs/device.json"
+FACTORY_FILE = "configs/defaults/device.json"
+BASE_USER = b'{\n  "max_parallel_jobs": 4\n}\n'
+
+
+def test_list_reports_files_and_survives_malformed_configs(
+    project, run, write_user, write_factory, defaults_snapshot
+):
+    code, out, err = run(["config", "list"], project)
+    assert code == 0 and err == ""
+    assert json.loads(out) == {
+        "configs": [
+            {
+                "name": "device",
+                "factory_file": FACTORY_FILE,
+                "user_file": USER_FILE,
+                "user_file_exists": False,
+            }
+        ]
+    }
+    write_user(project, b"{")
+    code, out, err = run(["config", "list"], project)
+    assert code == 0 and err == ""
+    assert json.loads(out)["configs"][0]["user_file_exists"] is True
+    factory = project / FACTORY_FILE
+    original = factory.read_bytes()
+    write_factory(project, b"{")
+    before = defaults_snapshot()
+    code, out, err = run(["config", "list"], project)
+    assert code == 0 and err == ""
+    assert defaults_snapshot() == before
+    write_factory(project, original)
+
+
+def test_show_lists_each_field_with_details(project, run):
+    code, out, err = run(["config", "show", "device"], project)
+    assert code == 0 and err == ""
+    payload = json.loads(out)
+    assert payload["name"] == "device"
+    fields = payload["fields"]
+    assert set(fields) == set(DeviceConfig.model_fields)
+    for field, entry in fields.items():
+        info = DeviceConfig.model_fields[field]
+        assert set(entry) == {"value", "origin", "description", "example"}
+        assert entry["origin"] == "factory"
+        assert entry["description"] == info.description
+        assert entry["example"] == info.examples[0]
+    assert fields["max_parallel_jobs"]["value"] == 1
+    assert fields["max_memory_mb"]["value"] == 1024
+    assert fields["data_path"]["value"] == "data"
+
+
+def test_set_updates_value_and_keeps_show_shape(project, run):
+    code, out, err = run(["config", "set", "device", "max_parallel_jobs", "4"], project)
+    assert code == 0 and err == ""
+    payload = json.loads(out)
+    assert payload["fields"]["max_parallel_jobs"]["value"] == 4
+    assert payload["fields"]["max_parallel_jobs"]["origin"] == "user"
+    assert payload["fields"]["max_memory_mb"]["origin"] == "factory"
+    path = project / USER_FILE
+    assert path.read_text(encoding="utf-8") == '{\n  "max_parallel_jobs": 4\n}\n'
+    code, shown, err = run(["config", "show", "device"], project)
+    assert code == 0 and err == ""
+    assert json.loads(shown) == payload
+    code, out, err = run(["config", "set", "device", "data_path", "123"], project)
+    assert code == 0 and err == ""
+    payload = json.loads(out)
+    assert payload["fields"]["data_path"]["value"] == "123"
+    assert payload["fields"]["data_path"]["origin"] == "user"
+    assert payload["fields"]["max_parallel_jobs"]["value"] == 4
+    assert json.loads(path.read_text(encoding="utf-8")) == {
+        "max_parallel_jobs": 4,
+        "data_path": "123",
+    }
+
+
+def test_output_is_ascii_but_text_field_stays_exact(project, run):
+    code, out, err = run(
+        ["config", "set", "device", "data_path", "dados-ação"], project
+    )
+    assert code == 0 and err == ""
+    assert out.isascii()
+    payload = json.loads(out)
+    assert payload["fields"]["data_path"]["value"] == "dados-ação"
+    path = project / USER_FILE
+    assert json.loads(path.read_text(encoding="utf-8"))["data_path"] == "dados-ação"
+    code, out, err = run(["config", "show", "device"], project)
+    assert code == 0 and err == ""
+    assert out.isascii()
+    assert json.loads(out)["fields"]["data_path"]["value"] == "dados-ação"
+
+
+@pytest.mark.parametrize(
+    ("field", "raw"),
+    [
+        ("max_parallel_jobs", '"4"'),
+        ("max_parallel_jobs", "4.0"),
+        ("max_parallel_jobs", "true"),
+        ("max_parallel_jobs", "abc"),
+        ("max_parallel_jobs", "NaN"),
+        ("max_parallel_jobs", "9" * 5000),
+        ("max_parallel_jobs", "-1"),
+        ("data_path", "   "),
+    ],
+)
+def test_refused_set_leaves_file_byte_equal(project, run, write_user, field, raw):
+    path = write_user(project, BASE_USER)
+    code, out, err = run(["config", "set", "device", field, raw], project)
+    assert code == 1 and out == ""
+    payload = json.loads(err)
+    assert payload["code"] == "config_invalid_value"
+    assert payload["file"] == USER_FILE
+    assert payload["field"] == field
+    assert payload["message"] and payload["hint"]
+    assert path.read_bytes() == BASE_USER
+    files = {p.name for p in (project / "configs").iterdir() if p.is_file()}
+    assert files == {"device.json"}
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["config", "show", "storage"],
+        ["config", "set", "storage", "max_parallel_jobs", "4"],
+        ["config", "reset", "storage"],
+        ["config", "reset", "storage", "max_parallel_jobs"],
+        ["config", "schema", "storage"],
+    ],
+)
+def test_unknown_config_keeps_config_not_found(project, run, argv):
+    code, out, err = run(argv, project)
+    assert code == 1 and out == ""
+    payload = json.loads(err)
+    assert payload["code"] == "config_not_found"
+    assert payload["message"] and payload["hint"]
+    assert "file" not in payload
+
+
+def test_unknown_field_keeps_config_unknown_field(project, run, write_user):
+    code, out, err = run(["config", "set", "device", "cores", "4"], project)
+    assert code == 1 and out == ""
+    payload = json.loads(err)
+    assert payload["code"] == "config_unknown_field"
+    assert payload["field"] == "cores"
+    assert payload["file"] == USER_FILE
+    assert not (project / USER_FILE).exists()
+    code, out, err = run(["config", "reset", "device", "cores"], project)
+    assert code == 1 and out == ""
+    payload = json.loads(err)
+    assert payload["code"] == "config_unknown_field"
+    assert payload["field"] == "cores"
+    write_user(project, '{"cores": 4}\n')
+    code, out, err = run(["config", "show", "device"], project)
+    assert code == 1 and out == ""
+    payload = json.loads(err)
+    assert payload["code"] == "config_unknown_field"
+    assert payload["field"] == "cores"
+
+
+def test_reset_field_then_whole_config(project, run):
+    run(["config", "set", "device", "max_parallel_jobs", "4"], project)
+    run(["config", "set", "device", "data_path", "storage"], project)
+    code, out, err = run(["config", "reset", "device", "max_parallel_jobs"], project)
+    assert code == 0 and err == ""
+    payload = json.loads(out)
+    assert payload["fields"]["max_parallel_jobs"]["value"] == 1
+    assert payload["fields"]["max_parallel_jobs"]["origin"] == "factory"
+    assert payload["fields"]["data_path"]["origin"] == "user"
+    path = project / USER_FILE
+    assert path.read_text(encoding="utf-8") == '{\n  "data_path": "storage"\n}\n'
+    code, out, err = run(["config", "reset", "device", "data_path"], project)
+    assert code == 0 and err == ""
+    payload = json.loads(out)
+    assert not path.exists()
+    assert all(entry["origin"] == "factory" for entry in payload["fields"].values())
+    code, out, err = run(["config", "reset", "device"], project)
+    assert code == 0 and err == "" and out
+    assert not path.exists()
+
+
+def test_reset_malformed_file(project, run, write_user):
+    malformed = b'{"max_parallel_jobs": 0,'
+    path = write_user(project, malformed)
+    code, out, err = run(["config", "reset", "device", "max_parallel_jobs"], project)
+    assert code == 1 and out == ""
+    payload = json.loads(err)
+    assert payload["code"] == "config_invalid_json"
+    assert payload["file"] == USER_FILE
+    assert path.read_bytes() == malformed
+    code, out, err = run(["config", "reset", "device"], project)
+    assert code == 0 and err == ""
+    payload = json.loads(out)
+    assert not path.exists()
+    assert all(entry["origin"] == "factory" for entry in payload["fields"].values())
+
+
+def test_schema_returns_model_schema(project, run):
+    code, out, err = run(["config", "schema", "device"], project)
+    assert code == 0 and err == ""
+    payload = json.loads(out)
+    assert payload == DeviceConfig.model_json_schema()
+    assert payload["properties"]["max_parallel_jobs"]["description"]

@@ -1,12 +1,124 @@
 import json
 import sys
+from argparse import ArgumentParser
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any, NoReturn, TextIO
+
+from strategy_lab.cli.config_commands import run_config
+from strategy_lab.config.paths import project_root
+from strategy_lab.errors import SlabError
 
 
-def main() -> int:
-    payload = {
-        "code": "usage_error",
-        "message": "Invalid command or arguments.",
-        "hint": "Run 'slab --help' for available commands.",
-    }
-    print(json.dumps(payload), file=sys.stderr)
-    return 2
+class _UsageError(Exception):
+    pass
+
+
+class _Parser(ArgumentParser):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs["allow_abbrev"] = False
+        super().__init__(*args, **kwargs)
+
+    def error(self, message: str) -> NoReturn:
+        raise _UsageError(message)
+
+
+def main(argv: Sequence[str] | None = None, root: Path | None = None) -> int:
+    try:
+        args = _build_parser().parse_args(argv)
+    except _UsageError as exc:
+        return _emit_error(_usage_error(str(exc)))
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else 0
+    except Exception as exc:
+        return _emit_error(_internal_error(exc))
+    try:
+        base_root = root if root is not None else project_root()
+        payload = args.handler(args, base_root)
+    except SlabError as exc:
+        return _emit_error(exc)
+    except Exception as exc:
+        return _emit_error(_internal_error(exc))
+    _write_json(sys.stdout, payload)
+    return 0
+
+
+def _build_parser() -> ArgumentParser:
+    parser = _Parser(
+        prog="slab",
+        description="Day trade strategy mining and validation platform.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+    config = commands.add_parser(
+        "config",
+        help="Manage configuration files.",
+        description="Show, change and reset configuration files.",
+    )
+    config.set_defaults(handler=run_config)
+    actions = config.add_subparsers(
+        dest="config_command", required=True, metavar="command"
+    )
+    list_parser = actions.add_parser(
+        "list",
+        help="List configuration files.",
+        description="List configuration files.",
+    )
+    list_parser.set_defaults(handler=run_config)
+    show = actions.add_parser(
+        "show",
+        help="Show configuration values.",
+        description="Show configuration values.",
+    )
+    show.add_argument("name", help="Configuration name.")
+    show.set_defaults(handler=run_config)
+    set_parser = actions.add_parser(
+        "set",
+        help="Set a configuration value.",
+        description="Set a configuration value.",
+    )
+    set_parser.add_argument("name", help="Configuration name.")
+    set_parser.add_argument("field", help="Field to change.")
+    set_parser.add_argument("value", help="New value for the field.")
+    set_parser.set_defaults(handler=run_config)
+    reset = actions.add_parser(
+        "reset",
+        help="Reset configuration values.",
+        description="Reset configuration values.",
+    )
+    reset.add_argument("name", help="Configuration name.")
+    reset.add_argument("field", nargs="?", help="Field to reset; omit for all fields.")
+    reset.set_defaults(handler=run_config)
+    schema = actions.add_parser(
+        "schema",
+        help="Show the configuration JSON Schema.",
+        description="Show the configuration JSON Schema.",
+    )
+    schema.add_argument("name", help="Configuration name.")
+    schema.set_defaults(handler=run_config)
+    return parser
+
+
+def _usage_error(message: str) -> SlabError:
+    return SlabError(
+        "usage_error",
+        f"Invalid command or arguments: {message}.",
+        "Run 'slab --help' for available commands.",
+    )
+
+
+def _internal_error(exc: Exception) -> SlabError:
+    detail = str(exc) or type(exc).__name__
+    return SlabError(
+        "internal_error",
+        f"Unexpected internal error: {detail}.",
+        "Report this problem with the command you ran.",
+    )
+
+
+def _emit_error(error: SlabError) -> int:
+    _write_json(sys.stderr, error.to_dict())
+    return 2 if error.code == "usage_error" else 1
+
+
+def _write_json(stream: TextIO, payload: dict[str, Any]) -> None:
+    stream.write(json.dumps(payload, ensure_ascii=True) + "\n")
