@@ -1,0 +1,6 @@
+.adp-harness/
+.opencode/
+.pi/
+opencode.json
+docs/
+AGENTS.md
