@@ -4,7 +4,7 @@ Platform to mine and validate day trade strategies. It is a backend with a comma
 
 ## Status
 
-Working today: configuration files and the device check. Candle import is the next feature. There is no mining, validation or API yet.
+Working today: configuration files, the device check and candle import (`slab candles`). There is no mining, validation or API yet.
 
 ## Install
 
@@ -20,6 +20,20 @@ uv run slab doctor
 `slab doctor` must answer with `"status": "ok"`.
 
 On Android with Linux in proot, clone inside the Linux home, never in `/sdcard`, and run `export UV_LINK_MODE=copy` before `uv sync`.
+
+## First import
+
+The WIN sheet and its source candles come with the project, so the first import needs no configuration:
+
+```sh
+uv run slab candles import win
+uv run slab candles list
+uv run slab candles verify win
+```
+
+To read another source folder on this device, run `uv run slab config set import source_path <folder>`; relative paths start at the project root.
+
+The import reads every year on the first run, writes one Parquet file per month under `data/candles/` and stores the catalog in `data/slab.db`. The source folder is never changed.
 
 ## Guide
 

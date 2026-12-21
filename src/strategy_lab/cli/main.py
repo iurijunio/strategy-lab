@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
+from strategy_lab.cli.candles_command import run_candles
 from strategy_lab.cli.config_commands import run_config
 from strategy_lab.cli.doctor_command import run_doctor
 from strategy_lab.config.paths import project_root
@@ -102,6 +103,48 @@ def _build_parser() -> ArgumentParser:
         description="Check the device environment.",
     )
     doctor.set_defaults(handler=run_doctor)
+    candles = commands.add_parser(
+        "candles",
+        help="Import and manage stored candles.",
+        description="Import, list, verify and delete stored candles.",
+    )
+    candles.set_defaults(handler=run_candles)
+    candle_actions = candles.add_subparsers(
+        dest="candles_command", required=True, metavar="command"
+    )
+    candles_import = candle_actions.add_parser(
+        "import",
+        help="Import candles from the source.",
+        description="Import candles from the source.",
+    )
+    candles_import.add_argument("instrument", help="Instrument name.")
+    candles_import.add_argument(
+        "--all",
+        action="store_true",
+        dest="read_all",
+        help="Read every source year again.",
+    )
+    candles_import.set_defaults(handler=run_candles)
+    candles_list = candle_actions.add_parser(
+        "list",
+        help="List stored candles by instrument.",
+        description="List stored candles by instrument.",
+    )
+    candles_list.set_defaults(handler=run_candles)
+    candles_verify = candle_actions.add_parser(
+        "verify",
+        help="Verify stored candle files.",
+        description="Verify stored candle files.",
+    )
+    candles_verify.add_argument("instrument", help="Instrument name.")
+    candles_verify.set_defaults(handler=run_candles)
+    candles_delete = candle_actions.add_parser(
+        "delete",
+        help="Delete stored candles of an instrument.",
+        description="Delete stored candles of an instrument.",
+    )
+    candles_delete.add_argument("instrument", help="Instrument name.")
+    candles_delete.set_defaults(handler=run_candles)
     return parser
 
 

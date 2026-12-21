@@ -27,6 +27,36 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab config reset <name>` | deletes the user file, so everything returns to factory |
 | `slab config schema <name>` | shows the JSON Schema of the file |
 | `slab doctor` | checks SQLite, the data folder and safe concurrent writing on this device |
+| `slab candles import <instrument>` | imports the missing source candles and reports how many were added or corrected |
+| `slab candles list` | shows, per instrument, candle count, first and last candle, holdout months, cut date and any error |
+| `slab candles verify <instrument>` | rereads every stored file under the import lock and checks count and signature |
+| `slab candles delete <instrument>` | deletes the stored candles of one instrument from the project; the source never changes |
+
+## Candles
+
+`slab candles import <instrument>` reads the instrument sheet, `import` and `device` configurations. A relative `source_path` starts at the project root. `--all` reads every source year again instead of only recent months. Timestamps are in the stored clock, as `YYYY-MM-DDTHH:MM:SS`.
+
+```json
+{"instrument": "alpha", "added": 3, "corrected": 0, "months_written": ["2024-01", "2024-02"], "total": 3, "first_candle": "2024-01-10T09:00:00", "last_candle": "2024-02-15T10:10:00"}
+```
+
+`slab candles list` reads only the catalog, never the candle files. It lists every instrument with a sheet or stored rows, sorted by name, and does not create the data folder or database. No stored candles means count `0`, null candle dates, null cut and no error. Short history gives null cut and error `holdout_unavailable`. A missing or broken sheet stays in its own item as an error code and does not hide the other instruments.
+
+```json
+{"instruments": [{"instrument": "alpha", "count": 3, "first_candle": "2024-01-10T09:00:00", "last_candle": "2024-02-15T10:10:00", "holdout_months": 6, "cut": null, "error": "holdout_unavailable"}]}
+```
+
+`slab candles verify <instrument>` holds the import lock, rereads every stored file through the checked reader and answers with the count, number of month files, period and signature of all candles together. Damage gives `candles_corrupted`; nothing stored gives `candles_not_found`.
+
+```json
+{"status": "ok", "instrument": "alpha", "count": 3, "months": 2, "first_candle": "2024-01-10T09:00:00", "last_candle": "2024-02-15T10:10:00", "signature": "1562579948e9e04f62314536d683a3875042794aceb09e0fa6538841c3ceb711"}
+```
+
+`slab candles delete <instrument>` holds the import lock, removes the catalog rows in one transaction, then removes `data_path/candles/<instrument>`. It works with damaged or missing files and with a broken or missing sheet. Nothing stored gives `candles_not_found`. A file that cannot be removed gives `internal_error` naming the folder, and running delete again finishes the job. Links are never followed out of the data folder, and source files are never touched.
+
+```json
+{"instrument": "alpha", "deleted_candles": 3, "deleted_months": 2}
+```
 
 ## Error codes
 
