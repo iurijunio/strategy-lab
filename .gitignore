@@ -13,3 +13,9 @@ docs/
 AGENTS.md
 CLAUDE.md
 .pi/
+
+/data/
+/configs/device.json
+.venv/
+__pycache__/
+.pytest_cache/
