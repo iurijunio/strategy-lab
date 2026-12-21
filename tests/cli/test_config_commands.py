@@ -21,7 +21,13 @@ def test_list_reports_files_and_survives_malformed_configs(
                 "factory_file": FACTORY_FILE,
                 "user_file": USER_FILE,
                 "user_file_exists": False,
-            }
+            },
+            {
+                "name": "import",
+                "factory_file": "configs/defaults/import.json",
+                "user_file": "configs/import.json",
+                "user_file_exists": False,
+            },
         ]
     }
     write_user(project, b"{")

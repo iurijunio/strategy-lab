@@ -4,9 +4,10 @@ from pathlib import Path
 import pytest
 
 from strategy_lab.config.load import load_config
-from strategy_lab.config.models import CONFIG_MODELS, DeviceConfig
+from strategy_lab.config.models import CONFIG_MODELS, DeviceConfig, ImportConfig
 from strategy_lab.config.paths import factory_path, project_root, user_path
 from strategy_lab.errors import SlabError
+from trading_core.instruments.model import Instrument
 
 FACTORY = {
     "max_parallel_jobs": 1,
@@ -82,7 +83,7 @@ def test_paths_resolve_from_module_not_cwd(tmp_path, monkeypatch):
 
 
 def test_public_model_metadata():
-    assert CONFIG_MODELS == {"device": DeviceConfig}
+    assert CONFIG_MODELS == {"device": DeviceConfig, "import": ImportConfig}
     schema = DeviceConfig.model_json_schema()
     for field in FACTORY:
         assert schema["properties"][field]["description"]
@@ -93,19 +94,35 @@ def test_public_model_metadata():
         model.max_parallel_jobs = 2
     with pytest.raises(Exception):
         DeviceConfig(**FACTORY, extra_field=1)
+    import_schema = ImportConfig.model_json_schema()
+    assert import_schema["properties"]["source_path"]["description"]
+    assert import_schema["properties"]["source_path"]["examples"]
+    assert import_schema["required"] == ["source_path"]
+    import_model = ImportConfig(source_path="data/source")
+    with pytest.raises(Exception):
+        import_model.source_path = "other"
+    with pytest.raises(Exception):
+        ImportConfig(source_path="data/source", extra_field=1)
 
 
 def test_real_repository_factory_loads_cleanly():
     root = project_root()
-    before = factory_path(root, "device").read_bytes()
-    loaded = load_config(root, "device")
-    assert loaded.name == "device"
-    assert isinstance(loaded.model, DeviceConfig)
-    assert set(loaded.fields) == set(DeviceConfig.model_fields)
-    for field, entry in loaded.fields.items():
-        assert entry.value == getattr(loaded.model, field)
-        assert entry.origin in {"user", "factory"}
-    assert factory_path(root, "device").read_bytes() == before
+    cases = [
+        ("device", DeviceConfig),
+        ("import", ImportConfig),
+        ("instruments/win", Instrument),
+    ]
+    before = {name: factory_path(root, name).read_bytes() for name, _ in cases}
+    for name, model_cls in cases:
+        loaded = load_config(root, name)
+        assert loaded.name == name
+        assert isinstance(loaded.model, model_cls)
+        assert set(loaded.fields) == set(model_cls.model_fields)
+        for field, entry in loaded.fields.items():
+            assert entry.value == getattr(loaded.model, field)
+            assert entry.origin in {"user", "factory"}
+    for name, _ in cases:
+        assert factory_path(root, name).read_bytes() == before[name]
 
 
 @pytest.mark.parametrize("user", [None, {}])

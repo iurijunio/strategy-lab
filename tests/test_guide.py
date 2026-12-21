@@ -8,6 +8,7 @@ import pytest
 
 from strategy_lab.cli.main import _build_parser
 from strategy_lab.config.models import CONFIG_MODELS
+from trading_core.instruments.model import Instrument
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = ROOT / "guide" / "commands.md"
@@ -52,12 +53,18 @@ def test_error_codes_match_the_guide():
     assert documented == error_codes(ROOT / "src")
 
 
-@pytest.mark.parametrize("name", sorted(CONFIG_MODELS))
-def test_configuration_fields_match_the_guide(name):
+@pytest.mark.parametrize(
+    ("name", "model"),
+    [
+        *[(name, CONFIG_MODELS[name]) for name in sorted(CONFIG_MODELS)],
+        ("instruments/<name>", Instrument),
+    ],
+)
+def test_configuration_fields_match_the_guide(name, model):
     text = CONFIGURATION.read_text(encoding="utf-8")
     section = text.split(f"## `{name}`")[1].split("\n## ")[0]
     documented = set(re.findall(r"^\| `(\w+)` \|", section, re.MULTILINE))
-    assert documented == set(CONFIG_MODELS[name].model_fields)
+    assert documented == set(model.model_fields)
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)

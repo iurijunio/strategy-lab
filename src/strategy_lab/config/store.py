@@ -3,28 +3,44 @@ import os
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
+from strategy_lab.config.instruments import (
+    instrument_not_found,
+    is_instrument_config,
+)
 from strategy_lab.config.load import (
     LoadedConfig,
     load_config,
     load_factory_model,
     model_for,
     read_config_file,
+    validate_config,
     validate_user_data,
 )
-from strategy_lab.config.paths import user_path
+from strategy_lab.config.paths import factory_path, user_path
 from strategy_lab.errors import SlabError
 
 
 def set_value(root: Path, name: str, field: str, value: Any) -> LoadedConfig:
     user_label = f"configs/{name}.json"
     _check_field(name, field, file=user_label)
-    factory_model = load_factory_model(root, name)
-    current = _read_user(root, name, user_label)
-    candidate = dict(current)
-    candidate[field] = value
-    validate_user_data(name, factory_model, candidate, file=user_label)
+    if is_instrument_config(name) and not factory_path(root, name).is_file():
+        current = read_config_file(
+            user_path(root, name), file=user_label, missing_ok=True
+        )
+        if current is None:
+            raise instrument_not_found(name)
+        candidate = dict(current)
+        candidate[field] = value
+        validate_config(name, candidate, file=user_label)
+    else:
+        factory_model = load_factory_model(root, name)
+        current = _read_user(root, name, user_label)
+        candidate = dict(current)
+        candidate[field] = value
+        validate_user_data(name, factory_model, candidate, file=user_label)
     path = user_path(root, name)
     _atomic_write(path, candidate, file=user_label)
     return load_config(root, name)
@@ -33,6 +49,19 @@ def set_value(root: Path, name: str, field: str, value: Any) -> LoadedConfig:
 def reset_value(root: Path, name: str, field: str) -> LoadedConfig:
     user_label = f"configs/{name}.json"
     _check_field(name, field, file=user_label)
+    if is_instrument_config(name) and not factory_path(root, name).is_file():
+        current = read_config_file(
+            user_path(root, name), file=user_label, missing_ok=True
+        )
+        if current is None:
+            raise instrument_not_found(name)
+        raise SlabError(
+            "config_invalid_value",
+            f"Field '{field}' has no factory value in '{user_label}'.",
+            f"Field '{field}' has no factory value; use 'slab config set {name} {field} <value>' to change it.",
+            file=user_label,
+            field=field,
+        )
     factory_model = load_factory_model(root, name)
     path = user_path(root, name)
     current = read_config_file(path, file=user_label, missing_ok=True)
@@ -52,8 +81,14 @@ def reset_value(root: Path, name: str, field: str) -> LoadedConfig:
 
 def reset_config(root: Path, name: str) -> LoadedConfig:
     model_for(name)
-    load_factory_model(root, name)
     user_label = f"configs/{name}.json"
+    if is_instrument_config(name) and not factory_path(root, name).is_file():
+        path = user_path(root, name)
+        if not path.is_file():
+            raise instrument_not_found(name)
+        _delete_file(path, file=user_label)
+        return LoadedConfig(name=name, model=None, fields=MappingProxyType({}))
+    load_factory_model(root, name)
     _delete_file(user_path(root, name), file=user_label)
     return load_config(root, name)
 
@@ -78,6 +113,7 @@ def _atomic_write(path: Path, data: Mapping[str, Any], *, file: str) -> None:
     text = json.dumps(dict(data), indent=2, ensure_ascii=False) + "\n"
     temp_path: str | None = None
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temp_path = tempfile.mkstemp(
             dir=path.parent,
             prefix=f".{path.stem}.",

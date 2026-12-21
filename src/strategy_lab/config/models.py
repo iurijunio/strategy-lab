@@ -27,6 +27,25 @@ class DeviceConfig(BaseModel):
         return value
 
 
+class ImportConfig(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+
+    source_path: str = Field(
+        description="Folder with the source candles. Relative paths start at the project root.",
+        examples=["data/source"],
+    )
+
+    @field_validator("source_path")
+    @classmethod
+    def source_path_valid(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must contain at least one non-whitespace character")
+        if "\x00" in value:
+            raise ValueError("must not contain a null character")
+        return value
+
+
 CONFIG_MODELS: dict[str, type[BaseModel]] = {
     "device": DeviceConfig,
+    "import": ImportConfig,
 }

@@ -38,6 +38,7 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `config_unknown_field` | the field does not exist | use one of the fields in `hint` |
 | `config_duplicate_field` | the same field appears twice | keep only one |
 | `config_invalid_value` | wrong type or out of range | run `slab config schema <name>` for the accepted values |
+| `instrument_not_found` | no factory or user sheet exists for that instrument | run `slab config list`; create `configs/instruments/<name>.json` with every field |
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |
 | `wal_unavailable` | the data folder does not support safe concurrent writing | move `data_path` to a local disk; on Android, to the Linux home |
 | `data_path_unusable` | the data folder cannot be created or written | fix the permission or change `data_path` |
