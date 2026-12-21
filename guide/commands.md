@@ -43,5 +43,12 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `wal_unavailable` | the data folder does not support safe concurrent writing | move `data_path` to a local disk; on Android, to the Linux home |
 | `data_path_unusable` | the data folder cannot be created or written | fix the permission or change `data_path` |
 | `import_running` | another import is running on this device | wait for it to finish and run the command again |
+| `source_not_found` | the source path, instrument folder or Parquet files were not found | check `source_path` in `configs/import.json` and the source files |
+| `source_busy` | the source was being updated or changed during the copy | wait for the source update to finish and import again |
+| `source_invalid` | source files or candles are invalid, or stored candles use other instrument settings | fix the source candles; if settings changed, delete the stored candles and import again |
+| `source_missing_candles` | the source no longer contains stored candles inside the import window | restore the missing source candles before importing again |
+| `candles_not_found` | no stored candles exist for that instrument | import the candles for the instrument first |
+| `candles_corrupted` | a stored candle file is missing, unreadable or differs from the catalog | delete the stored candle files and import the candles again |
+| `holdout_unavailable` | stored history does not reach before the holdout cut | import older candles or use fewer holdout months |
 | `schema_unsupported` | the database was created by a newer version of the program | use the newer version of the program and do not delete the database |
 | `internal_error` | unexpected failure | report the command and the full answer |
