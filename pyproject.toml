@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Day trade strategy mining and validation platform"
 requires-python = "==3.13.*"
 dependencies = [
+    "duckdb>=2.0",
+    "numpy>=2.0",
     "pydantic>=2.0",
     "tzdata>=2024.1",
 ]
