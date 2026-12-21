@@ -41,4 +41,6 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |
 | `wal_unavailable` | the data folder does not support safe concurrent writing | move `data_path` to a local disk; on Android, to the Linux home |
 | `data_path_unusable` | the data folder cannot be created or written | fix the permission or change `data_path` |
+| `import_running` | another import is running on this device | wait for it to finish and run the command again |
+| `schema_unsupported` | the database was created by a newer version of the program | use the newer version of the program and do not delete the database |
 | `internal_error` | unexpected failure | report the command and the full answer |
