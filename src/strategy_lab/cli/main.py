@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
 from strategy_lab.cli.config_commands import run_config
+from strategy_lab.cli.doctor_command import run_doctor
 from strategy_lab.config.paths import project_root
 from strategy_lab.errors import SlabError
 
@@ -95,6 +96,12 @@ def _build_parser() -> ArgumentParser:
     )
     schema.add_argument("name", help="Configuration name.")
     schema.set_defaults(handler=run_config)
+    doctor = commands.add_parser(
+        "doctor",
+        help="Check the device environment.",
+        description="Check the device environment.",
+    )
+    doctor.set_defaults(handler=run_doctor)
     return parser
 
 
