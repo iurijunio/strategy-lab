@@ -139,7 +139,7 @@ def parse_config_text(text: str, *, file: str) -> dict[str, Any]:
 
 
 def validate_config(name: str, data: Mapping[str, Any], *, file: str) -> BaseModel:
-    model_cls = _model_for(name)
+    model_cls = model_for(name)
     known = model_cls.model_fields
     for key in data:
         if key not in known:
@@ -174,20 +174,46 @@ def validate_config(name: str, data: Mapping[str, Any], *, file: str) -> BaseMod
         ) from None
 
 
-def load_config(root: Path, name: str) -> LoadedConfig:
-    model_cls = _model_for(name)
+def model_for(name: str) -> type[BaseModel]:
+    model_cls = CONFIG_MODELS.get(name)
+    if model_cls is None:
+        raise SlabError(
+            "config_not_found",
+            f"Unknown configuration '{name}'.",
+            f"Available configurations: {', '.join(CONFIG_MODELS)}.",
+        )
+    return model_cls
+
+
+def load_factory_model(root: Path, name: str) -> BaseModel:
     factory_label = f"configs/defaults/{name}.json"
-    user_label = f"configs/{name}.json"
     factory_data = read_config_file(factory_path(root, name), file=factory_label)
-    factory_model = validate_config(name, factory_data, file=factory_label)
-    user_data = (
-        read_config_file(user_path(root, name), file=user_label, missing_ok=True) or {}
-    )
+    return validate_config(name, factory_data, file=factory_label)
+
+
+def validate_user_data(
+    name: str,
+    factory_model: BaseModel,
+    user_data: Mapping[str, Any],
+    *,
+    file: str,
+) -> BaseModel:
+    model_cls = model_for(name)
     effective = {
         field: getattr(factory_model, field) for field in model_cls.model_fields
     }
     effective.update(user_data)
-    model = validate_config(name, effective, file=user_label)
+    return validate_config(name, effective, file=file)
+
+
+def load_config(root: Path, name: str) -> LoadedConfig:
+    model_cls = model_for(name)
+    factory_model = load_factory_model(root, name)
+    user_label = f"configs/{name}.json"
+    user_data = (
+        read_config_file(user_path(root, name), file=user_label, missing_ok=True) or {}
+    )
+    model = validate_user_data(name, factory_model, user_data, file=user_label)
     fields = MappingProxyType(
         {
             field: FieldValue(
@@ -211,17 +237,6 @@ def _object_from_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def _reject_constant(token: str) -> Any:
     raise _InvalidConstant(token)
-
-
-def _model_for(name: str) -> type[BaseModel]:
-    model_cls = CONFIG_MODELS.get(name)
-    if model_cls is None:
-        raise SlabError(
-            "config_not_found",
-            f"Unknown configuration '{name}'.",
-            f"Available configurations: {', '.join(CONFIG_MODELS)}.",
-        )
-    return model_cls
 
 
 def _value_message(field: str | None, reason: str, file: str) -> str:
