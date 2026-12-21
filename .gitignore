@@ -1,0 +1,19 @@
+# adp:begin ignore
+.adp-harness/
+.adp-pi-agent/
+.opencode/
+.opencode/agents/adp-lead.md
+.opencode/agents/adp-maker.md
+.opencode/agents/adp-researcher.md
+.opencode/commands/adp-setup.md
+.opencode/plugins/adp.ts
+.pi/
+.pi/extensions/adp.ts
+.pi/mcp.json
+.pi/prompts/adp-setup.md
+.pi/settings.json
+opencode.json
+# adp:end ignore
+
+docs/
+AGENTS.md
