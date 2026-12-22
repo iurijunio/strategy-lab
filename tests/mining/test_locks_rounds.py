@@ -1,5 +1,5 @@
-from strategy_lab.mining.locks import LOCK_RULES, lock_reason
-from strategy_lab.mining.rounds import Gene, build_rounds, round_key
+from strategy_lab.mining.planning.locks import LOCK_RULES, lock_reason
+from strategy_lab.mining.planning.rounds import Gene, build_rounds, round_key
 
 
 def options(**changes):

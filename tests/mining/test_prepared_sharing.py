@@ -4,10 +4,10 @@ from dataclasses import replace
 
 import numpy as np
 
-from strategy_lab.mining import prepared as prepared_module
-from strategy_lab.mining.prepared import SHARED_GRID_FIELDS, prepare_round
-from strategy_lab.mining.rounds import Gene
-from strategy_lab.mining.signal_cache import SignalCache
+from strategy_lab.mining.evaluation import prepared as prepared_module
+from strategy_lab.mining.evaluation.prepared import SHARED_GRID_FIELDS, prepare_round
+from strategy_lab.mining.planning.rounds import Gene
+from strategy_lab.mining.evaluation.signal_cache import SignalCache
 
 from round_support import (
     probe_candles,

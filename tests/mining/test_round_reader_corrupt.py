@@ -3,17 +3,17 @@ import numpy as np
 import pytest
 
 from strategy_lab.errors import SlabError
-from strategy_lab.mining.near_copies import build_lines
-from strategy_lab.mining.round_files import (
+from strategy_lab.mining.regions.near_copies import build_lines
+from strategy_lab.mining.files.round_files import (
     FORMAT_KEY,
     FORMAT_VERSION,
     KIND_KEY,
     ROUND_KEY_META,
     round_paths,
 )
-from strategy_lab.mining.round_reader import read_round
-from strategy_lab.mining.round_result import GoodRegionChunk
-from strategy_lab.mining.round_writer import RoundWriter
+from strategy_lab.mining.files.round_reader import read_round
+from strategy_lab.mining.search.round_result import GoodRegionChunk
+from strategy_lab.mining.files.round_writer import RoundWriter
 
 from round_support import probe_round
 

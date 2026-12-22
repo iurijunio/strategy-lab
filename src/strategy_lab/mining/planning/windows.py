@@ -1,5 +1,5 @@
 from strategy_lab.errors import SlabError
-from strategy_lab.mining.time_value import minutes_value
+from strategy_lab.mining.planning.time_value import minutes_value
 
 
 def _format_time(minutes: int) -> str:

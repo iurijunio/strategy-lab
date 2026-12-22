@@ -5,12 +5,12 @@ import pytest
 
 from strategy_lab.config.load import load_config
 from strategy_lab.config.paths import project_root
-from strategy_lab.mining import search_round
-from strategy_lab.mining.evaluation import daily_sharpe, evaluate_test
-from strategy_lab.mining.plan import search_plan
-from strategy_lab.mining.prepared import prepare_round
-from strategy_lab.mining.round_result import END_LIMIT, GoodRegionChunk
-from strategy_lab.mining.signal_cache import SignalCache
+from strategy_lab.mining.search import search_round
+from strategy_lab.mining.evaluation.evaluation import daily_sharpe, evaluate_test
+from strategy_lab.mining.planning.plan import search_plan
+from strategy_lab.mining.evaluation.prepared import prepare_round
+from strategy_lab.mining.search.round_result import END_LIMIT, GoodRegionChunk
+from strategy_lab.mining.evaluation.signal_cache import SignalCache
 from trading_core.candles.source import read_source
 from trading_core.instruments.model import Instrument
 from trading_core.strategies.channel_breakout import strategy

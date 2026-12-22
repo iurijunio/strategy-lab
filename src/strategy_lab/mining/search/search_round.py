@@ -3,23 +3,23 @@ import time
 
 import numpy as np
 
-from strategy_lab.mining.cells import CellLayout
-from strategy_lab.mining.evaluation import evaluate_test
-from strategy_lab.mining.guided import build_guided
-from strategy_lab.mining.new_finds import NewFindTracker
-from strategy_lab.mining.precompile import precompile_round
-from strategy_lab.mining.round_processing import (
+from strategy_lab.mining.search.cells import CellLayout
+from strategy_lab.mining.evaluation.evaluation import evaluate_test
+from strategy_lab.mining.search.guided import build_guided
+from strategy_lab.mining.regions.new_finds import NewFindTracker
+from strategy_lab.mining.evaluation.precompile import precompile_round
+from strategy_lab.mining.search.round_processing import (
     classify_rows,
     exhaustive_batches,
     process_batch,
     rows_for_solutions,
 )
-from strategy_lab.mining.round_result import (
+from strategy_lab.mining.search.round_result import (
     END_EVERY_COMBINATION,
     END_ONLY_REPEATS,
     RoundResult,
 )
-from strategy_lab.mining.round_state import RoundState
+from strategy_lab.mining.search.round_state import RoundState
 
 MAX_REPEAT_BATCHES = 10
 

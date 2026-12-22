@@ -4,7 +4,7 @@ import pytest
 
 from strategy_lab.config.ranges import BareRange, FullRange
 from strategy_lab.errors import SlabError
-from strategy_lab.mining.values import FLOAT_UNIT, MAX_VALUES, range_values
+from strategy_lab.mining.planning.values import FLOAT_UNIT, MAX_VALUES, range_values
 
 
 def bare(from_, to, step):

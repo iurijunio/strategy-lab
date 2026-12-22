@@ -6,10 +6,10 @@ import pytest
 
 from strategy_lab.config.load import load_config
 from strategy_lab.config.paths import project_root
-from strategy_lab.mining.evaluation import evaluate_test
-from strategy_lab.mining.plan import search_plan
-from strategy_lab.mining.prepared import prepare_round
-from strategy_lab.mining.signal_cache import SignalCache
+from strategy_lab.mining.evaluation.evaluation import evaluate_test
+from strategy_lab.mining.planning.plan import search_plan
+from strategy_lab.mining.evaluation.prepared import prepare_round
+from strategy_lab.mining.evaluation.signal_cache import SignalCache
 from trading_core.candles.source import read_source
 from trading_core.engine.regions import evaluate_trades
 from trading_core.engine.rules import Rules

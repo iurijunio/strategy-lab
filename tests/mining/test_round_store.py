@@ -9,14 +9,14 @@ import pytest
 from round_support import make_prepared, probe_round, search_with
 
 from strategy_lab.config.paths import project_root
-from strategy_lab.mining import search_round
-from strategy_lab.mining.near_copies import build_lines
-from strategy_lab.mining.round_files import TEMP_PREFIX, remove_round_leftovers
-from strategy_lab.mining.round_reader import read_round
-from strategy_lab.mining.round_regions import combine_chunks
-from strategy_lab.mining.round_result import END_STOPPED_BY_CALLER
-from strategy_lab.mining.round_store import run_and_store_round
-from strategy_lab.mining.round_summary import RoundSummary
+from strategy_lab.mining.search import search_round
+from strategy_lab.mining.regions.near_copies import build_lines
+from strategy_lab.mining.files.round_files import TEMP_PREFIX, remove_round_leftovers
+from strategy_lab.mining.files.round_reader import read_round
+from strategy_lab.mining.search.round_regions import combine_chunks
+from strategy_lab.mining.search.round_result import END_STOPPED_BY_CALLER
+from strategy_lab.mining.files.round_store import run_and_store_round
+from strategy_lab.mining.files.round_summary import RoundSummary
 
 
 def summary_search(tmp_path, **changes):
@@ -179,9 +179,9 @@ from pathlib import Path
 
 import numpy as np
 
-from strategy_lab.mining.round_result import GoodRegionChunk
-from strategy_lab.mining.round_writer import RoundWriter
-from strategy_lab.mining.rounds import Gene, Round
+from strategy_lab.mining.search.round_result import GoodRegionChunk
+from strategy_lab.mining.files.round_writer import RoundWriter
+from strategy_lab.mining.planning.rounds import Gene, Round
 
 folder = Path(sys.argv[1])
 genes = (

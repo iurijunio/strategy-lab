@@ -2,13 +2,13 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from strategy_lab.mining.genes import WINDOW_START_GENE
-from strategy_lab.mining.rounds import Round
-from strategy_lab.mining.signal_cache import (
+from strategy_lab.mining.planning.genes import WINDOW_START_GENE
+from strategy_lab.mining.planning.rounds import Round
+from strategy_lab.mining.evaluation.signal_cache import (
     ResampledCandles,
     SignalCache,
 )
-from strategy_lab.mining.time_value import minutes_value
+from strategy_lab.mining.planning.time_value import minutes_value
 from trading_core.candles.model import Candles
 from trading_core.contracts.errors import ContractError
 from trading_core.contracts.strategy import Strategy

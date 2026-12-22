@@ -5,9 +5,9 @@ from typing import ClassVar
 
 import numpy as np
 
-from strategy_lab.mining.genes import STOP_GENE, TARGET_GENE, WINDOW_START_GENE
-from strategy_lab.mining.prepared import PreparedRound
-from strategy_lab.mining.time_value import minutes_value
+from strategy_lab.mining.planning.genes import STOP_GENE, TARGET_GENE, WINDOW_START_GENE
+from strategy_lab.mining.evaluation.prepared import PreparedRound
+from strategy_lab.mining.planning.time_value import minutes_value
 from trading_core.engine.fast import (
     FastTrades,
     build_plan,

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from strategy_lab.errors import SlabError
-from strategy_lab.mining.windows import window_starts
+from strategy_lab.mining.planning.windows import window_starts
 from trading_core.engine.regions_grid import prepare_grid
 
 

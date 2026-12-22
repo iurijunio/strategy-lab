@@ -1,7 +1,7 @@
 import numpy as np
 
-from strategy_lab.mining.region_batch import RegionBatch
-from strategy_lab.mining.round_result import GoodRegionChunk
+from strategy_lab.mining.regions.region_batch import RegionBatch
+from strategy_lab.mining.search.round_result import GoodRegionChunk
 
 CHUNK_FIELDS = (
     "genes",

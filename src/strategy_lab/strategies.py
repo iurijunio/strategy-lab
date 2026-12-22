@@ -4,7 +4,7 @@ import re
 
 import trading_core.strategies as strategies_package
 from strategy_lab.errors import SlabError
-from strategy_lab.mining.genes import RESERVED_GENE_NAMES
+from strategy_lab.mining.planning.genes import RESERVED_GENE_NAMES
 from trading_core.contracts.strategy import Strategy
 
 _NAME = re.compile(r"[a-z0-9_]+")

@@ -5,11 +5,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from strategy_lab.mining import search_round
-from strategy_lab.mining.cells import CellLayout
-from strategy_lab.mining.evaluation import TestResult
-from strategy_lab.mining.guided import build_guided as real_build_guided
-from strategy_lab.mining.round_result import (
+from strategy_lab.mining.search import search_round
+from strategy_lab.mining.search.cells import CellLayout
+from strategy_lab.mining.evaluation.evaluation import TestResult
+from strategy_lab.mining.search.guided import build_guided as real_build_guided
+from strategy_lab.mining.search.round_result import (
     END_EVERY_COMBINATION,
     END_LIMIT,
     END_NO_NEW_FIND,

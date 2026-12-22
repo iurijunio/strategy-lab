@@ -1,11 +1,11 @@
 import numpy as np
 import pytest
 
-from strategy_lab.mining.near_copies import (
+from strategy_lab.mining.regions.near_copies import (
     REASON_BEST_FR_BELOW_SEED_MIN,
     build_lines,
 )
-from strategy_lab.mining.region_batch import RegionBatch
+from strategy_lab.mining.regions.region_batch import RegionBatch
 
 
 def make_batch(rows, gene_count=None):

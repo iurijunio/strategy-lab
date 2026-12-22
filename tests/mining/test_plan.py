@@ -7,7 +7,7 @@ import pytest
 from strategy_lab.config.load import load_config
 from strategy_lab.config.paths import factory_path, project_root, user_path
 from strategy_lab.errors import SlabError
-from strategy_lab.mining.plan import plan_payload, search_plan
+from strategy_lab.mining.planning.plan import plan_payload, search_plan
 from trading_core.contracts.params import ParamSpec
 from trading_core.contracts.strategy import Strategy
 

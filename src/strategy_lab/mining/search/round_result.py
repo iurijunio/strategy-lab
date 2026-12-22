@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from strategy_lab.mining.new_finds import NewFindState
-from strategy_lab.mining.region_batch import RegionBatch
+from strategy_lab.mining.regions.new_finds import NewFindState
+from strategy_lab.mining.regions.region_batch import RegionBatch
 
 END_LIMIT = "limit"
 END_NO_NEW_FIND = "no_new_find"

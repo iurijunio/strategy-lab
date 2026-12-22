@@ -5,8 +5,7 @@ from urllib.parse import quote
 
 import numpy as np
 
-from strategy_lab.mining.genes import WINDOW_START_GENE
-from strategy_lab.mining.time_value import minutes_value
+from strategy_lab.mining.planning.genes import WINDOW_START_GENE
 from strategy_lab.platform.links import is_link
 
 FORMAT_VERSION = 1

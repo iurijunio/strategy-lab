@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from strategy_lab.errors import SlabError
-from strategy_lab.mining.plan import plan_payload, search_plan
+from strategy_lab.mining.planning.plan import plan_payload, search_plan
 
 
 def run_search(args: Namespace, root: Path) -> dict[str, Any]:

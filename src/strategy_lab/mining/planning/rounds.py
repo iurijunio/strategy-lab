@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from math import prod
 
-from strategy_lab.mining.locks import matching_rule, rule_fields
+from strategy_lab.mining.planning.locks import matching_rule, rule_fields
 
 Number = int | float
 

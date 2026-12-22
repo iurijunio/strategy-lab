@@ -4,13 +4,13 @@ import numpy as np
 import pytest
 from numba import njit
 
-from strategy_lab.mining import search_round
-from strategy_lab.mining.cells import CellLayout
-from strategy_lab.mining.new_finds import NewFindState
-from strategy_lab.mining.prepared import prepare_round
-from strategy_lab.mining.round_result import END_LIMIT
-from strategy_lab.mining.rounds import Gene, Round
-from strategy_lab.mining.signal_cache import SignalCache
+from strategy_lab.mining.search import search_round
+from strategy_lab.mining.search.cells import CellLayout
+from strategy_lab.mining.regions.new_finds import NewFindState
+from strategy_lab.mining.evaluation.prepared import prepare_round
+from strategy_lab.mining.search.round_result import END_LIMIT
+from strategy_lab.mining.planning.rounds import Gene, Round
+from strategy_lab.mining.evaluation.signal_cache import SignalCache
 from trading_core.contracts.params import ParamSpec
 from trading_core.contracts.strategy import Strategy
 

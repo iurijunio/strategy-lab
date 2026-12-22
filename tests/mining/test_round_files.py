@@ -8,10 +8,10 @@ import pytest
 from round_support import probe_round
 
 from strategy_lab.errors import SlabError
-from strategy_lab.mining import round_writer
-from strategy_lab.mining.near_copies import build_lines
-from strategy_lab.mining.region_batch import RegionBatch
-from strategy_lab.mining.round_files import (
+from strategy_lab.mining.files import round_writer
+from strategy_lab.mining.regions.near_copies import build_lines
+from strategy_lab.mining.regions.region_batch import RegionBatch
+from strategy_lab.mining.files.round_files import (
     FORMAT_KEY,
     FORMAT_VERSION,
     KIND_KEY,
@@ -22,10 +22,10 @@ from strategy_lab.mining.round_files import (
     round_paths,
     sync_and_replace,
 )
-from strategy_lab.mining.round_reader import read_round
-from strategy_lab.mining.round_result import GoodRegionChunk
-from strategy_lab.mining.round_writer import RoundWriter
-from strategy_lab.mining.rounds import Gene, Round
+from strategy_lab.mining.files.round_reader import read_round
+from strategy_lab.mining.search.round_result import GoodRegionChunk
+from strategy_lab.mining.files.round_writer import RoundWriter
+from strategy_lab.mining.planning.rounds import Gene, Round
 
 WEEKDAYS = (1, 2, 3, 4, 5)
 LINES = {

@@ -7,15 +7,15 @@ from strategy_lab import strategies as strategy_registry
 from strategy_lab.config.checks import INSTRUMENT_SEARCH_FIELDS
 from strategy_lab.config.load import LoadedConfig, load_config
 from strategy_lab.errors import SlabError
-from strategy_lab.mining.genes import STOP_GENE, TARGET_GENE, WINDOW_START_GENE
-from strategy_lab.mining.rounds import (
+from strategy_lab.mining.planning.genes import STOP_GENE, TARGET_GENE, WINDOW_START_GENE
+from strategy_lab.mining.planning.rounds import (
     Gene,
     RemovedCombination,
     Round,
     build_rounds,
 )
-from strategy_lab.mining.values import FLOAT_UNIT, range_values
-from strategy_lab.mining.windows import window_starts
+from strategy_lab.mining.planning.values import FLOAT_UNIT, range_values
+from strategy_lab.mining.planning.windows import window_starts
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,7 +2,7 @@ import hashlib
 
 import numpy as np
 
-from strategy_lab.mining.cells import CellLayout
+from strategy_lab.mining.search.cells import CellLayout
 
 EMITTER_COUNT = 6
 GAUSSIAN_COUNT = 4

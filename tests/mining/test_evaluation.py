@@ -5,16 +5,16 @@ import numpy as np
 import pytest
 from numba import njit
 
-from strategy_lab.mining import evaluation
-from strategy_lab.mining.evaluation import (
+from strategy_lab.mining.evaluation import evaluation
+from strategy_lab.mining.evaluation.evaluation import (
     BestRegion,
     TestResult,
     daily_sharpe,
     evaluate_test,
 )
-from strategy_lab.mining.prepared import PreparedRound, prepare_round
-from strategy_lab.mining.rounds import Gene, Round
-from strategy_lab.mining.signal_cache import SignalCache
+from strategy_lab.mining.evaluation.prepared import PreparedRound, prepare_round
+from strategy_lab.mining.planning.rounds import Gene, Round
+from strategy_lab.mining.evaluation.signal_cache import SignalCache
 from trading_core.candles.model import Candles
 from trading_core.contracts.params import ParamSpec
 from trading_core.contracts.strategy import Strategy

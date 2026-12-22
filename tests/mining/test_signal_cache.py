@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from numba import njit
 
-from strategy_lab.mining.signal_cache import (
+from strategy_lab.mining.evaluation.signal_cache import (
     ResampledCandles,
     SignalCache,
     signal_bytes,

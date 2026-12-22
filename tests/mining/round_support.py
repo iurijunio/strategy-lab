@@ -5,9 +5,9 @@ from numba import njit
 
 from strategy_lab.config.load import load_config
 from strategy_lab.config.paths import project_root
-from strategy_lab.mining.prepared import prepare_round
-from strategy_lab.mining.rounds import Gene, Round
-from strategy_lab.mining.signal_cache import SignalCache
+from strategy_lab.mining.evaluation.prepared import prepare_round
+from strategy_lab.mining.planning.rounds import Gene, Round
+from strategy_lab.mining.evaluation.signal_cache import SignalCache
 from trading_core.candles.model import Candles
 from trading_core.contracts.params import ParamSpec
 from trading_core.contracts.strategy import Strategy

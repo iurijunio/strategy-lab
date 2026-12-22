@@ -5,8 +5,8 @@ import duckdb
 import numpy as np
 
 from strategy_lab.errors import SlabError
-from strategy_lab.mining.near_copies import Line
-from strategy_lab.mining.round_files import (
+from strategy_lab.mining.regions.near_copies import Line
+from strategy_lab.mining.files.round_files import (
     FIXED_REGION_COLUMNS,
     FLOAT_SQL,
     FORMAT_KEY,

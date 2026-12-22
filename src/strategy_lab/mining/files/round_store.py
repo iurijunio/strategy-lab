@@ -1,8 +1,8 @@
-from strategy_lab.mining.near_copies import build_lines
-from strategy_lab.mining.round_result import END_STOPPED_BY_CALLER
-from strategy_lab.mining.round_summary import build_summary
-from strategy_lab.mining.round_writer import RoundWriter
-from strategy_lab.mining.search_round import run_round
+from strategy_lab.mining.regions.near_copies import build_lines
+from strategy_lab.mining.search.round_result import END_STOPPED_BY_CALLER
+from strategy_lab.mining.files.round_summary import build_summary
+from strategy_lab.mining.files.round_writer import RoundWriter
+from strategy_lab.mining.search.search_round import run_round
 
 
 def run_and_store_round(

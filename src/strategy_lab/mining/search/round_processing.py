@@ -2,12 +2,12 @@ from itertools import product
 
 import numpy as np
 
-from strategy_lab.mining.genes import decode_solution
-from strategy_lab.mining.round_result import (
+from strategy_lab.mining.planning.genes import decode_solution
+from strategy_lab.mining.search.round_result import (
     END_STOPPED_BY_CALLER,
     BatchProgress,
 )
-from strategy_lab.mining.round_regions import combine_chunks
+from strategy_lab.mining.search.round_regions import combine_chunks
 
 
 def rows_for_solutions(layout, round_item, solutions):

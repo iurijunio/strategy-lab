@@ -4,8 +4,8 @@ from uuid import uuid4
 
 import numpy as np
 
-from strategy_lab.mining.genes import WINDOW_START_GENE
-from strategy_lab.mining.round_files import (
+from strategy_lab.mining.planning.genes import WINDOW_START_GENE
+from strategy_lab.mining.files.round_files import (
     KIND_LINES,
     KIND_REGIONS,
     LINE_COLUMNS,
@@ -13,7 +13,6 @@ from strategy_lab.mining.round_files import (
     cast_columns,
     copy_to_parquet,
     gene_sql_type,
-    minutes_value,
     quote_columns,
     region_columns,
     remove_if_present,
@@ -22,7 +21,8 @@ from strategy_lab.mining.round_files import (
     sql_identifier,
     sync_and_replace,
 )
-from strategy_lab.mining.region_batch import RegionBatch
+from strategy_lab.mining.planning.time_value import minutes_value
+from strategy_lab.mining.regions.region_batch import RegionBatch
 from trading_core.candles.duckdb_session import memory_connection
 
 

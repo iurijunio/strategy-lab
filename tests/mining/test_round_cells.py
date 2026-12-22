@@ -5,11 +5,11 @@ import pytest
 
 from strategy_lab.config.load import load_config
 from strategy_lab.config.paths import project_root
-from strategy_lab.mining.cells import CellLayout
-from strategy_lab.mining.genes import decode_position, decode_solution
-from strategy_lab.mining.guided import round_seed
-from strategy_lab.mining.plan import search_plan
-from strategy_lab.mining.rounds import Gene, Round
+from strategy_lab.mining.search.cells import CellLayout
+from strategy_lab.mining.planning.genes import decode_position, decode_solution
+from strategy_lab.mining.search.guided import round_seed
+from strategy_lab.mining.planning.plan import search_plan
+from strategy_lab.mining.planning.rounds import Gene, Round
 from strategy_lab import strategies as registry
 
 

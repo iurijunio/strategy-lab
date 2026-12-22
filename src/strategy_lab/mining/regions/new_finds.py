@@ -4,7 +4,7 @@ import numba
 import numpy as np
 from numba.typed import Dict
 
-from strategy_lab.mining.region_batch import (
+from strategy_lab.mining.regions.region_batch import (
     RegionBatch,
     best_order,
     insert_finds,

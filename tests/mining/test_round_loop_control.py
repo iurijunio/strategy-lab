@@ -5,12 +5,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from strategy_lab.mining import search_round
-from strategy_lab.mining.cells import CellLayout
-from strategy_lab.mining.evaluation import TestResult
-from strategy_lab.mining.guided import build_guided
-from strategy_lab.mining.precompile import precompile_round
-from strategy_lab.mining.round_result import (
+from strategy_lab.mining.search import search_round
+from strategy_lab.mining.search.cells import CellLayout
+from strategy_lab.mining.evaluation.evaluation import TestResult
+from strategy_lab.mining.search.guided import build_guided
+from strategy_lab.mining.evaluation.precompile import precompile_round
+from strategy_lab.mining.search.round_result import (
     END_ONLY_REPEATS,
     END_STOPPED_BY_CALLER,
 )

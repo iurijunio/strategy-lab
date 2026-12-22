@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from strategy_lab.mining.new_finds import NewFindState, NewFindTracker
-from strategy_lab.mining.region_batch import RegionBatch
+from strategy_lab.mining.regions.new_finds import NewFindState, NewFindTracker
+from strategy_lab.mining.regions.region_batch import RegionBatch
 
 
 def make_batch(rows, gene_count=None):

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from math import prod
 
-from strategy_lab.mining.genes import STOP_GENE, TARGET_GENE, WINDOW_START_GENE
+from strategy_lab.mining.planning.genes import STOP_GENE, TARGET_GENE, WINDOW_START_GENE
 
 
 def _check_main_parameters(param_names, main_parameters):

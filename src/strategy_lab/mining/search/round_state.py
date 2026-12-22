@@ -1,10 +1,10 @@
-from strategy_lab.mining.evaluation import daily_sharpe
-from strategy_lab.mining.round_regions import (
+from strategy_lab.mining.evaluation.evaluation import daily_sharpe
+from strategy_lab.mining.search.round_regions import (
     empty_batch,
     good_chunk_for_test,
     tracker_batch_for_test,
 )
-from strategy_lab.mining.round_result import (
+from strategy_lab.mining.search.round_result import (
     END_EVERY_COMBINATION,
     END_LIMIT,
     END_NO_NEW_FIND,
