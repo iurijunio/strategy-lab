@@ -78,6 +78,25 @@ def test_inclusive_bounds_and_equal_limits_accepted():
     assert param(default=400).default == 400
 
 
+def test_missing_max_means_no_maximum():
+    integer = param(max=None)
+    assert integer.max is None
+    floating = param(
+        type="float",
+        min=0.0,
+        max=None,
+        default=0.5,
+        step=0.5,
+        step_mode="relative",
+    )
+    assert floating.max is None
+
+
+def test_missing_max_still_checks_default_and_min():
+    expect_error("default_out_of_range", "default", max=None, default=2)
+    expect_error("wrong_type", "min", max=None, min="3")
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -178,7 +197,7 @@ def test_float_rejected_in_int_param(field, value):
 
 @pytest.mark.parametrize(
     "field,value",
-    [("min", "3"), ("max", None), ("default", []), ("step", {})],
+    [("min", "3"), ("max", []), ("default", []), ("step", {})],
 )
 def test_wrong_type_rejected(field, value):
     expect_error("wrong_type", field, **{field: value})
@@ -186,7 +205,7 @@ def test_wrong_type_rejected(field, value):
 
 @pytest.mark.parametrize(
     "field,value",
-    [("min", "3"), ("max", None), ("default", []), ("step", {})],
+    [("min", "3"), ("max", []), ("default", []), ("step", {})],
 )
 def test_wrong_type_rejected_for_float_param(field, value):
     overrides = {
