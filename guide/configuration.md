@@ -108,7 +108,7 @@ Sheet of an asset. The name uses lowercase letters, digits and `_`. `configs/ins
 | `first_entry_time` | `09:00` | time in `HH:MM`: earliest entry window start |
 | `last_entry_time` | `18:00` | time in `HH:MM`, later than `first_entry_time`: latest entry window end |
 | `forced_close_time` | `18:00` | time in `HH:MM`, not earlier than `last_entry_time`: latest forced close |
-| `stop_points` | 100 to 1400, step 25% | object with a `default` range and optional ranges per timeframe, values at least one tick |
+| `stop_points` | 100 to 1400, step 25% | object with a `default` range and optional ranges per timeframe; `from`, `to` and a fixed step must be multiples of `tick_size` |
 
 Add an instrument by hand by creating its user sheet with every required field, for example `configs/instruments/alpha.json`:
 

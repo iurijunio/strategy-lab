@@ -8,6 +8,7 @@ from typing import Any, NoReturn, TextIO
 from strategy_lab.cli.candles_command import run_candles
 from strategy_lab.cli.config_commands import run_config
 from strategy_lab.cli.doctor_command import run_doctor
+from strategy_lab.cli.search_command import run_search
 from strategy_lab.config.paths import project_root
 from strategy_lab.errors import SlabError
 
@@ -104,7 +105,9 @@ def _build_parser() -> ArgumentParser:
     )
     create.add_argument("name", help="Strategy configuration name.")
     create.add_argument("--instrument", required=True, help="New instrument asset.")
-    create.add_argument("--from", dest="origin", required=True, help="Origin instrument asset.")
+    create.add_argument(
+        "--from", dest="origin", required=True, help="Origin instrument asset."
+    )
     create.set_defaults(handler=run_config)
     doctor = commands.add_parser(
         "doctor",
@@ -154,6 +157,23 @@ def _build_parser() -> ArgumentParser:
     )
     candles_delete.add_argument("instrument", help="Instrument name.")
     candles_delete.set_defaults(handler=run_candles)
+    search = commands.add_parser(
+        "search",
+        help="Plan and run the automatic search.",
+        description="Show search rounds and combinations, and run searches.",
+    )
+    search.set_defaults(handler=run_search)
+    search_actions = search.add_subparsers(
+        dest="search_command", required=True, metavar="command"
+    )
+    search_plan = search_actions.add_parser(
+        "plan",
+        help="Show rounds and combinations without running.",
+        description="Show rounds, options and combinations without running.",
+    )
+    search_plan.add_argument("strategy", help="Strategy name.")
+    search_plan.add_argument("instrument", help="Instrument name.")
+    search_plan.set_defaults(handler=run_search)
     return parser
 
 

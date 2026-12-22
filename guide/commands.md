@@ -32,6 +32,7 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab candles list` | shows, per instrument, candle count, first and last candle, holdout months, cut date and any error |
 | `slab candles verify <instrument>` | rereads every stored file under the import lock and checks count and signature |
 | `slab candles delete <instrument>` | deletes the stored candles of one instrument from the project; the source never changes |
+| `slab search plan <strategy> <instrument>` | shows search rounds, their options and combination counts without running |
 
 ## Config
 
@@ -72,6 +73,18 @@ Configuration names include `device`, `import`, `search`, `instruments/<name>` a
 ```json
 {"instrument": "alpha", "deleted_candles": 3, "deleted_months": 2}
 ```
+
+## Search
+
+`slab search plan <strategy> <instrument>` checks the strategy, search and instrument configurations, builds every round and counts its combinations. It needs no stored candles and only informs: the combination count never blocks a search.
+
+A round fixes timeframe, direction, stop type, target type and exit mode. `removed` lists combinations blocked by option locks, each with its reason and how many rounds it removed. Every round shows the allowed values of each gene in order: strategy parameters, `stop`, `target` and `window_start`.
+
+```json
+{"strategy": "channel_breakout", "instrument": "win", "total_rounds": 182, "total_combinations": 1961511552, "rounds": [{"key": "M1:long:points:stop_multiple:opposite_signal", "timeframe": "M1", "direction": "long", "stop_type": "points", "target_type": "stop_multiple", "exit_mode": "opposite_signal", "options": {"channel_period": [5, 6], "offset_ticks": [0, 1], "min_width_points": [0, 150], "stop": [100, 125], "target": [0.5, 1.0], "window_start": ["09:00", "09:30"]}, "combinations": 18802368}], "removed": [{"combination": {"direction": "long", "exit_mode": "reverse"}, "reason": "Exit mode 'reverse' requires direction 'both'.", "rounds_removed": 26}]}
+```
+
+A configuration problem returns `config_invalid_value` with the `file`, `field` and a hint. A missing instrument sheet returns `instrument_not_found`; a missing strategy returns `strategy_not_found`.
 
 ## Error codes
 

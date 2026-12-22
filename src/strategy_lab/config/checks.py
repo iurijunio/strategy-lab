@@ -1,3 +1,4 @@
+from decimal import Decimal
 import re
 
 from strategy_lab.config.check_ranges import (
@@ -136,6 +137,20 @@ def _check_instrument(model: object, file: str) -> None:
                 min_to=model.tick_size,
                 tick_message="must be at least one tick",
             )
+            tick = Decimal(str(model.tick_size))
+            values = [("from", item.from_), ("to", item.to)]
+            if not isinstance(item.step, str):
+                values.append(("step", item.step))
+            for bound, value in values:
+                scaled = Decimal(str(value)) / tick
+                if scaled != scaled.to_integral_value():
+                    invalid(
+                        file,
+                        f"{path}.{bound}",
+                        f"Invalid value for field '{path}.{bound}' in '{file}': "
+                        f"must be a multiple of tick_size {model.tick_size}.",
+                        f"Set {bound} to a multiple of tick_size {model.tick_size}.",
+                    )
 
 
 def _check_time(model: object, field: str, file: str) -> None:
