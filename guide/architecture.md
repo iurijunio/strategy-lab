@@ -50,6 +50,23 @@ The folders inside `trading_core` are `instruments`, `contracts`, `candles`, `en
 
 `slab candles verify` and `slab candles delete` use the same `data_path/import.lock`.
 
+## Market engine
+
+The market engine is a library: no `slab` command uses it yet. It lives in four folders of `src/trading_core/`:
+
+- `contracts/`: `params.py` (`ParamSpec`), `strategy.py` (`Strategy`), `values.py`, `trades.py` (`Trades`, `Trade`, `ExitReason`) and `errors.py`.
+- `engine/`: `timeframe.py` (candle grouping), `rules.py` (round rules), `levels.py` (stop and target levels), `kernel.py` (market kernel), `run.py` (`compute_signals`, `execute`, `run_strategy`), `function_check.py` and `function_walk.py`.
+- `strategies/`: `channel_breakout.py`, the first strategy (`channel_breakout`, "Rompimento de canal").
+- `conformance/`: `compare.py` and `render.py`, which compare trades and report the first difference.
+
+Signal and execution are separate. `compute_signals` calls the strategy once and returns booleans per one-minute candle. `execute` runs the market kernel, so one signal can serve many stops, targets and time windows.
+
+The signal check requires Numba `nopython` and `nogil`, and refuses `parallel`, `fastmath` and the disk cache. It also checks the functions the strategy calls. `run_strategy` does not call `check_signal` on purpose. The loader planned for stage 4 must call `check_signal(strategy)` before running anything.
+
+Numba is pinned to 0.68.1. The disk cache stays off until stage 4, because Numba does not invalidate cached code when a called function in another file changes (Numba issue #8851).
+
+Reference trades live in `tests/reference/`: 84 cases and 204,596 trades over WIN one-minute candles from 2021-03-16 to 2025-12-31. The engine tests compare against them.
+
 ## Stored candle layout
 
 - `data/slab.db`: SQLite database in WAL mode with one `candle_files` row per stored month file. A row holds instrument, month, version, relative path, format version, signature, candle count, first and last timestamps, price scale, timezone, clock offset, origin and import time.

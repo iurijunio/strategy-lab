@@ -4,7 +4,7 @@ Platform to mine and validate day trade strategies. It is a backend with a comma
 
 ## Status
 
-Working today: configuration files, the device check and candle import (`slab candles`). There is no mining, validation or API yet.
+Working today: configuration files, the device check, candle import (`slab candles`) and the market engine library in `src/trading_core/`. No command uses the engine yet. There is no mining, validation or API yet.
 
 ## Install
 
