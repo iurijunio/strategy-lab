@@ -121,7 +121,7 @@ def probe_round():
     )
 
 
-def make_prepared(python_signal=False, strategy=None, round_item=None):
+def make_prepared(python_signal=False, strategy=None, round_item=None, cache=None):
     return prepare_round(
         probe_candles(),
         probe_strategy(python_signal) if strategy is None else strategy,
@@ -133,7 +133,7 @@ def make_prepared(python_signal=False, strategy=None, round_item=None):
         time_step_minutes=30,
         min_weekdays=1,
         good_region_min_trades=1,
-        signal_cache=SignalCache(0),
+        signal_cache=SignalCache(0) if cache is None else cache,
     )
 
 

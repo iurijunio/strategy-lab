@@ -10,6 +10,7 @@ from round_support import make_prepared, probe_round, search_with
 
 from strategy_lab.config.paths import project_root
 from strategy_lab.mining.search import search_round
+from strategy_lab.mining.evaluation.signal_cache import SignalCache
 from strategy_lab.mining.regions.near_copies import build_lines
 from strategy_lab.mining.files.round_files import TEMP_PREFIX, remove_round_leftovers
 from strategy_lab.mining.files.round_reader import read_round
@@ -110,6 +111,15 @@ def test_run_and_store_matches_chunks_lines_and_summary(tmp_path):
         "sharpe_best",
     }
     assert json.loads(json.dumps(payload)) == payload
+
+
+def test_run_and_store_clears_signal_cache(tmp_path):
+    search = summary_search(tmp_path, max_tests_per_round=10, batch_size=8)
+    cache = SignalCache.from_megabytes(1)
+    prepared = make_prepared(cache=cache)
+    run_and_store_round(tmp_path / "cache round", prepared, search, cores=1)
+    assert len(cache) == 0
+    assert cache.size_bytes == 0
 
 
 def test_one_and_sixteen_threads_store_identical_content(tmp_path):

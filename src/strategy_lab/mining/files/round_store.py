@@ -27,6 +27,7 @@ def run_and_store_round(
         if result.end_reason == END_STOPPED_BY_CALLER:
             writer.abort()
             return build_summary(result, ())
+        prepared.signal_cache.clear()
         batch = writer.collect_batch()
         lines = build_lines(
             batch,
@@ -36,6 +37,7 @@ def run_and_store_round(
             good_marker_min_members=int(search.good_marker_min_members),
             seed_min_fr=float(search.seed_min_fr),
         )
+        del batch
         writer.commit(lines)
         return build_summary(result, lines)
     except BaseException:

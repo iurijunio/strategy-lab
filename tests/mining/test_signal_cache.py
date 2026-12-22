@@ -199,6 +199,21 @@ def test_cache_reuses_and_zero_cache_works():
     check_equal(zero_second, expected, False)
 
 
+def test_clear_removes_entries_and_size():
+    cache = SignalCache(1024)
+    value = SignalSet(
+        entry_long=np.arange(4, dtype=np.int64),
+        entry_short=np.empty(0, dtype=np.int64),
+    )
+    cache.put("first", value)
+    assert len(cache) == 1
+    assert cache.size_bytes > 0
+    cache.clear()
+    assert len(cache) == 0
+    assert cache.size_bytes == 0
+    assert cache.get("first") is None
+
+
 def test_cache_limit_evicts_least_recently_used():
     def value(size):
         return SignalSet(

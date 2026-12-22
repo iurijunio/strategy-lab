@@ -133,6 +133,11 @@ class SignalCache:
         with self._lock:
             return len(self._entries)
 
+    def clear(self):
+        with self._lock:
+            self._entries.clear()
+            self._total = 0
+
     def get(self, key):
         with self._lock:
             value = self._entries.get(key)
