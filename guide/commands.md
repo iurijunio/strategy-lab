@@ -111,4 +111,7 @@ A configuration problem returns `config_invalid_value` with the `file`, `field` 
 | `candles_corrupted` | a stored candle file is missing, unreadable or differs from the catalog | delete the stored candle files and import the candles again |
 | `holdout_unavailable` | stored history does not reach before the holdout cut | import older candles or use fewer holdout months |
 | `schema_unsupported` | the database was created by a newer version of the program | use the newer version of the program and do not delete the database |
+| `round_file_not_found` | a stored round file is missing | run the round again to store its files |
+| `round_file_corrupted` | a stored round file is truncated, foreign or has the wrong layout | delete the round files and run the round again |
+| `round_format_unsupported` | the stored round uses another format version | use the program version that wrote the round |
 | `internal_error` | unexpected failure | report the command and the full answer |
