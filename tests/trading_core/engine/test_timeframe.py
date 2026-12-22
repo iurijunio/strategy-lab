@@ -81,6 +81,21 @@ def test_day_change_with_same_bucket_number_stays_separate():
     assert last.tolist() == [0, 1]
 
 
+def test_adjacent_days_with_large_bucket_index_stay_separate():
+    ts = ts_at("2026-03-02T23:59", "2026-03-03T22:19")
+    open_ = np.array([10, 20], dtype=np.int64)
+    high = np.array([11, 21], dtype=np.int64)
+    low = np.array([9, 19], dtype=np.int64)
+    close = np.array([10, 20], dtype=np.int64)
+    volume = np.array([100, 200], dtype=np.int64)
+    grouped, last = resample(ts, open_, high, low, close, volume, 1)
+    assert len(grouped["ts"]) == 2
+    assert grouped["ts"].tolist() == [ts[0], ts[1]]
+    assert grouped["open"].tolist() == [10, 20]
+    assert grouped["volume"].tolist() == [100, 200]
+    assert last.tolist() == [0, 1]
+
+
 def test_m1_is_identity_and_signals_stay_on_their_minute():
     ts = ts_at(
         "2026-03-02T09:00",

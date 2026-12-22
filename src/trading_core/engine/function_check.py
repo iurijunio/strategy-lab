@@ -1,6 +1,5 @@
 import inspect
 import re
-from types import CodeType, ModuleType
 
 from numba.core import types
 from numba.core.caching import NullCache
@@ -10,6 +9,7 @@ from numba.core.typing.templates import Signature
 
 from trading_core.contracts.errors import ContractError
 from trading_core.contracts.strategy import Strategy
+from trading_core.engine.function_walk import reachable
 
 NUMBA_VERSION = "0.68.1"
 _ARRAY = types.Array(types.int64, 1, "C")
@@ -29,8 +29,8 @@ def check_signal(strategy: Strategy) -> None:
     _check_root_options(strategy, signal)
     expected = _expected_types(strategy)
     _check_arguments(strategy, signal, len(expected))
-    reachable, callbacks = _reachable(signal)
-    for called in reachable[1:]:
+    reachable_dispatchers, callbacks = reachable(signal)
+    for called in reachable_dispatchers[1:]:
         _check_called_options(strategy, called)
     signature = Signature(None, expected, None)
     try:
@@ -43,7 +43,7 @@ def check_signal(strategy: Strategy) -> None:
         )
     _check_root_result(strategy, signal, result, expected)
     _check_return(strategy, result)
-    for called in reachable[1:]:
+    for called in reachable_dispatchers[1:]:
         _check_called_result(strategy, called, callbacks)
     if _returns_to_python(strategy, signal, result):
         _fail(
@@ -213,67 +213,6 @@ def _returns_to_python(strategy: Strategy, signal: Dispatcher, result: object) -
         "check_unavailable",
         f"compiled code of '{_name(signal)}' cannot be inspected, so it cannot be proven safe for threads; check that Numba {NUMBA_VERSION} is installed",
     )
-
-
-def _reachable(root: Dispatcher) -> tuple[list[Dispatcher], list[CFunc]]:
-    dispatchers: list[Dispatcher] = []
-    callbacks: list[CFunc] = []
-    seen_dispatchers: set[int] = set()
-    seen_callbacks: set[int] = set()
-    seen_modules: set[int] = set()
-    queue = [root]
-    while queue:
-        current = queue.pop()
-        if id(current) in seen_dispatchers:
-            continue
-        seen_dispatchers.add(id(current))
-        dispatchers.append(current)
-        func = current.py_func
-        names = _code_names(func.__code__)
-        namespace = func.__globals__
-        values = [namespace[name] for name in sorted(names) if name in namespace]
-        for cell in func.__closure__ or ():
-            try:
-                values.append(cell.cell_contents)
-            except ValueError:
-                continue
-        values.extend(func.__defaults__ or ())
-        values.extend((func.__kwdefaults__ or {}).values())
-        for value in values:
-            if isinstance(value, Dispatcher):
-                queue.append(value)
-            elif isinstance(value, CFunc):
-                _add_callback(value, callbacks, seen_callbacks)
-        modules = [value for value in values if isinstance(value, ModuleType)]
-        while modules:
-            module = modules.pop()
-            if id(module) in seen_modules:
-                continue
-            seen_modules.add(id(module))
-            attributes = getattr(module, "__dict__", {})
-            for name in sorted(names):
-                item = attributes.get(name)
-                if isinstance(item, Dispatcher):
-                    queue.append(item)
-                elif isinstance(item, CFunc):
-                    _add_callback(item, callbacks, seen_callbacks)
-                elif isinstance(item, ModuleType):
-                    modules.append(item)
-    return dispatchers, callbacks
-
-
-def _add_callback(callback: CFunc, callbacks: list[CFunc], seen: set[int]) -> None:
-    if id(callback) not in seen:
-        seen.add(id(callback))
-        callbacks.append(callback)
-
-
-def _code_names(code: CodeType) -> set[str]:
-    names = set(code.co_names) | set(code.co_freevars)
-    for const in code.co_consts:
-        if isinstance(const, CodeType):
-            names |= _code_names(const)
-    return names
 
 
 def _cache_enabled(signal: Dispatcher) -> bool:

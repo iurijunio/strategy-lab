@@ -1,8 +1,10 @@
+import math
 from dataclasses import dataclass
 
 from trading_core.contracts.errors import ContractError
 from trading_core.contracts.params import check_number
 from trading_core.contracts.strategy import Strategy
+from trading_core.engine.levels import INT64_MAX, check_int64, check_product
 from trading_core.instruments.model import Instrument
 
 DIRECTIONS = ("both", "long", "short")
@@ -79,14 +81,14 @@ def _positive(value, field):
     check_number(value, "int", field)
     if value < 1:
         raise ContractError("out_of_range", "must be at least 1", field=field)
-    return value
+    return check_int64(value, field)
 
 
 def _not_negative(value, field):
     check_number(value, "int", field)
     if value < 0:
         raise ContractError("out_of_range", "must be zero or more", field=field)
-    return value
+    return check_int64(value, field)
 
 
 def _stop_points(value):
@@ -99,7 +101,25 @@ def _stop_points(value):
             "stop must be greater than zero",
             field="stop_points",
         )
+    if value > INT64_MAX:
+        raise ContractError(
+            "out_of_range",
+            "stop_points must fit in a signed 64-bit integer",
+            field="stop_points",
+        )
     return value
+
+
+def _finite_float(value, field):
+    try:
+        result = float(value)
+    except OverflowError:
+        raise ContractError(
+            "out_of_range", f"{field} must fit in a finite float", field=field
+        ) from None
+    if not math.isfinite(result):
+        raise ContractError("not_finite", "must be finite", field=field)
+    return result
 
 
 def _stop_percent(value):
@@ -112,7 +132,7 @@ def _stop_percent(value):
             "stop must be greater than zero",
             field="stop_percent",
         )
-    return float(value)
+    return _finite_float(value, "stop_percent")
 
 
 def _target_multiple(value):
@@ -125,7 +145,7 @@ def _target_multiple(value):
             "target_multiple must be greater than zero",
             field="target_multiple",
         )
-    return float(value)
+    return _finite_float(value, "target_multiple")
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -219,16 +239,16 @@ class Rules:
 
 
 def check_instrument(rules: Rules, instrument: Instrument) -> None:
-    if rules.stop_points is None:
-        return
     tick = instrument.tick_in_stored_units
-    stored = rules.stop_points * instrument.price_scale
-    if stored % tick != 0:
-        raise ContractError(
-            "stop_not_on_tick",
-            f"stop_points must be a multiple of the instrument tick ({tick} stored units)",
-            field="stop_points",
-        )
+    if rules.stop_points is not None:
+        stored = check_product(rules.stop_points, instrument.price_scale, "stop_points")
+        if stored % tick != 0:
+            raise ContractError(
+                "stop_not_on_tick",
+                f"stop_points must be a multiple of the instrument tick ({tick} stored units)",
+                field="stop_points",
+            )
+    check_product(rules.slippage_ticks, tick, "slippage_ticks")
 
 
 def check_strategy(rules: Rules, strategy: Strategy) -> None:

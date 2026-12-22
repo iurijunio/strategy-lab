@@ -17,6 +17,20 @@ def _check_minutes(minutes: int) -> None:
         )
 
 
+def check_sorted_ts(ts) -> None:
+    values = np.asarray(ts)
+    if values.size == 0:
+        return
+    has_nat = values.dtype.kind in ("M", "m") and bool(np.isnat(values).any())
+    ordered = values.size == 1 or bool(np.all(values[1:] > values[:-1]))
+    if has_nat or not ordered:
+        raise ContractError(
+            "unsorted_bars",
+            "bar timestamps must be strictly increasing and not NaT",
+            field="bars",
+        )
+
+
 def resample(ts, open_, high, low, close, volume, minutes):
     _check_minutes(minutes)
     ts = np.asarray(ts)

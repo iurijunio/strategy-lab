@@ -46,6 +46,14 @@ def test_money_field_difference(sample, field):
     assert result.differences[0].actual == sample.base[field][1] + 0.5
 
 
+@pytest.mark.parametrize(
+    "tolerance", [-0.000001, float("nan"), float("inf"), -float("inf")]
+)
+def test_invalid_money_tolerance_is_refused(sample, tolerance):
+    with pytest.raises(ValueError):
+        compare_trades(sample.make(), sample.make(), money_tolerance=tolerance)
+
+
 def test_money_inside_default_tolerance_is_equal(sample):
     expected = sample.make()
     actual = sample.change("gross", 0, sample.base["gross"][0] + 5e-7)

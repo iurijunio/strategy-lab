@@ -10,7 +10,7 @@ from trading_core.contracts.values import resolve_values
 from trading_core.engine import kernel
 from trading_core.engine.levels import percent_level, points_level, target_level
 from trading_core.engine.rules import Rules, check_instrument, check_strategy
-from trading_core.engine.timeframe import place_signals, resample
+from trading_core.engine.timeframe import check_sorted_ts, place_signals, resample
 from trading_core.instruments.model import Instrument
 
 
@@ -31,6 +31,7 @@ def _columns(bars, names):
             "every candle column must have the same length",
             field="bars",
         )
+    check_sorted_ts(ts)
     return ts, *columns
 
 
@@ -179,17 +180,18 @@ def execute(signals, bars, rules, instrument):
     else:
         target = np.zeros(count, dtype=np.int64)
     capacity = rules.capacity
-    out_entry_i = np.empty(capacity, dtype=np.int64)
-    out_exit_i = np.empty(capacity, dtype=np.int64)
-    out_side = np.empty(capacity, dtype=np.int64)
-    out_entry_px = np.empty(capacity, dtype=np.int64)
-    out_exit_px = np.empty(capacity, dtype=np.int64)
-    out_reason = np.empty(capacity, dtype=np.int64)
-    out_mae = np.empty(capacity, dtype=np.int64)
-    out_mfe = np.empty(capacity, dtype=np.int64)
-    out_stop = np.empty(capacity, dtype=np.int64)
-    out_target = np.empty(capacity, dtype=np.int64)
-    out_ambiguous = np.empty(capacity, dtype=np.int64)
+    allocated = min(capacity, 2 * count)
+    out_entry_i = np.empty(allocated, dtype=np.int64)
+    out_exit_i = np.empty(allocated, dtype=np.int64)
+    out_side = np.empty(allocated, dtype=np.int64)
+    out_entry_px = np.empty(allocated, dtype=np.int64)
+    out_exit_px = np.empty(allocated, dtype=np.int64)
+    out_reason = np.empty(allocated, dtype=np.int64)
+    out_mae = np.empty(allocated, dtype=np.int64)
+    out_mfe = np.empty(allocated, dtype=np.int64)
+    out_stop = np.empty(allocated, dtype=np.int64)
+    out_target = np.empty(allocated, dtype=np.int64)
+    out_ambiguous = np.empty(allocated, dtype=np.int64)
     n_trades, _, overflow = kernel.run(
         open_,
         high,
@@ -208,7 +210,7 @@ def execute(signals, bars, rules, instrument):
         rules.direction in ("both", "short"),
         reverse,
         int(rules.slippage_ticks * tick),
-        int(capacity),
+        int(allocated),
         out_entry_i,
         out_exit_i,
         out_side,
