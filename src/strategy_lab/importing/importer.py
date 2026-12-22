@@ -8,6 +8,7 @@ from strategy_lab.errors import SlabError
 from strategy_lab.importing.result import ImportResult
 from strategy_lab.importing.storage import (
     WRITE_HINT,
+    check_links,
     cleanup_untracked,
     write_month,
 )
@@ -24,6 +25,10 @@ WINDOW_DAYS = 30
 SETTINGS_HINT = "Delete the stored candles for this instrument and import again."
 MISSING_HINT = "Restore the missing candles in the source before importing again."
 EMPTY_HINT = "Check the source folder and the instrument sheet."
+CLOCK_HINT = (
+    "Fix the device date and time, or, if the candles were imported with a wrong "
+    "clock, delete them and import again."
+)
 
 
 def import_candles(
@@ -39,14 +44,16 @@ def import_candles(
     source_path = Path(source_path)
     moment = _now(now)
     with file_lock(data_path / "import.lock"):
+        check_links(data_path, instrument_name)
         entries = list_entries(data_path, instrument_name)
-        source.cleanup_temp_dirs(data_path)
         _check_settings(entries, instrument)
+        end = local_day(moment, instrument)
+        _check_clock(entries, end)
+        source.cleanup_temp_dirs(data_path)
         folder = source_path / instrument.source_folder
         source.check_siblings(source_path, instrument.source_folder)
         source.discover_files(folder)
         start = _window_start(entries, read_all)
-        end = _window_end(entries, local_day(moment, instrument))
         start_year = start.year if start is not None else None
         temp_dir = source.make_temp_dir(data_path)
         try:
@@ -155,6 +162,19 @@ def _check_settings(entries: list[CatalogEntry], instrument: Instrument) -> None
             )
 
 
+def _check_clock(entries: list[CatalogEntry], today: date) -> None:
+    if not entries:
+        return
+    last_ts = max(entry.last_ts for entry in entries)
+    last_day = np.datetime64(last_ts, "us").astype(datetime).date()
+    if last_day >= today:
+        raise SlabError(
+            "device_clock_behind",
+            f"Stored candles reach {last_day}, but today is {today}.",
+            CLOCK_HINT,
+        )
+
+
 def _window_start(entries: list[CatalogEntry], read_all: bool) -> date | None:
     if read_all or not entries:
         return None
@@ -162,14 +182,6 @@ def _window_start(entries: list[CatalogEntry], read_all: bool) -> date | None:
     last_moment = np.datetime64(last_ts, "us").astype(datetime)
     shifted = last_moment - timedelta(days=WINDOW_DAYS)
     return shifted.date().replace(day=1)
-
-
-def _window_end(entries: list[CatalogEntry], today: date) -> date:
-    if not entries:
-        return today
-    last_ts = max(entry.last_ts for entry in entries)
-    last_day = np.datetime64(last_ts, "us").astype(datetime).date()
-    return max(today, last_day + timedelta(days=1))
 
 
 def _window(candles: Candles, start: date | None, end: date) -> Candles:

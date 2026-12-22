@@ -9,7 +9,11 @@ from strategy_lab.config.instruments import instrument_names
 from strategy_lab.config.load import load_config, model_for
 from strategy_lab.errors import SlabError
 from strategy_lab.importing import import_candles
-from strategy_lab.platform.data_path import prepare_data_path, resolve_data_path
+from strategy_lab.platform.data_path import (
+    check_data_path,
+    prepare_data_path,
+    resolve_data_path,
+)
 from strategy_lab.storage.candle_reader import holdout_cut_for
 from strategy_lab.storage.candles import (
     delete_candles,
@@ -106,7 +110,7 @@ def _check_instrument_name(name: str) -> None:
 def _data_path(root: Path) -> Path:
     device_loaded = load_config(root, "device")
     data_value = device_loaded.fields["data_path"].value
-    return resolve_data_path(root.absolute(), data_value)
+    return check_data_path(resolve_data_path(root.absolute(), data_value))
 
 
 def _list_item(

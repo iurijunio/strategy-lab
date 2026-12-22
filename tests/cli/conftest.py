@@ -1,7 +1,5 @@
 import hashlib
 import json
-import os
-import subprocess
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -161,17 +159,6 @@ class CandlesEnv:
             "cut": cut,
             "error": error,
         }
-
-    @staticmethod
-    def make_link(link: Path, target: Path) -> None:
-        try:
-            os.symlink(target, link, target_is_directory=True)
-        except (OSError, NotImplementedError):
-            if os.name != "nt":
-                pytest.skip("directory links are not available")
-            command = ["cmd", "/c", "mklink", "/J", str(link), str(target)]
-            if subprocess.run(command, capture_output=True).returncode != 0:
-                pytest.skip("directory links are not available")
 
 
 @pytest.fixture

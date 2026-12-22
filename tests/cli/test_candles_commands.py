@@ -235,12 +235,14 @@ def test_delete_failure_reports_folder_and_rerun_finishes(run, env, monkeypatch)
     env.fail(run, ["candles", "delete", "alpha"], root, "candles_not_found")
 
 
-def test_delete_refuses_linked_candles_folder_before_any_change(run, tmp_path, env):
+def test_delete_refuses_linked_candles_folder_before_any_change(
+    run, tmp_path, env, make_link
+):
     root = env.make_project()
     env.import_two_months(run, root)
     outside = tmp_path / "outside"
     (root / "data/candles").rename(outside)
-    env.make_link(root / "data/candles", outside)
+    make_link(root / "data/candles", outside)
     before = env.hash_tree(outside)
     env.fail(run, ["candles", "delete", "alpha"], root, "internal_error")
     assert len(list_entries(root / "data", "alpha")) == 2
@@ -248,7 +250,9 @@ def test_delete_refuses_linked_candles_folder_before_any_change(run, tmp_path, e
 
 
 @pytest.mark.parametrize("link_kind", ["child", "folder"])
-def test_delete_never_follows_link_out_of_data(run, tmp_path, env, link_kind):
+def test_delete_never_follows_link_out_of_data(
+    run, tmp_path, env, make_link, link_kind
+):
     root = env.make_project()
     env.import_two_months(run, root)
     outside = tmp_path / "outside"
@@ -257,12 +261,12 @@ def test_delete_never_follows_link_out_of_data(run, tmp_path, env, link_kind):
     keep.write_text("keep", encoding="utf-8")
     alpha = root / "data/candles/alpha"
     if link_kind == "child":
-        env.make_link(alpha / "escape", outside)
+        make_link(alpha / "escape", outside)
     else:
         for path in sorted(alpha.rglob("*"), reverse=True):
             path.unlink() if path.is_file() else path.rmdir()
         alpha.rmdir()
-        env.make_link(alpha, outside)
+        make_link(alpha, outside)
     payload = env.ok(run, ["candles", "delete", "alpha"], root)
     assert payload == env.delete_answer("alpha", 3, 2)
     assert keep.read_text(encoding="utf-8") == "keep"

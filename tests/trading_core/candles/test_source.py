@@ -106,6 +106,7 @@ def test_multiple_paths_merged_and_sorted(write_table, instrument, tmp_path):
     "bad,kind",
     [
         ([row(START, 10000, None, 9975, 10025, 10)], "null_field"),
+        ([row(START, 10000, 10025, 9975, 10025, None)], "null_field"),
         (
             [
                 row(START, 10000, 10025, 9975, 10025, 10),

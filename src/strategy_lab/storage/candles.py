@@ -4,6 +4,7 @@ from pathlib import Path
 
 from strategy_lab.errors import SlabError
 from strategy_lab.platform.file_lock import file_lock
+from strategy_lab.platform.links import is_link
 from strategy_lab.storage.candle_reader import (
     NOT_FOUND_HINT,
     read_all_candles_without_cut,
@@ -77,7 +78,7 @@ def delete_candles(data_path: Path, instrument: str) -> DeleteResult:
         present = os.path.lexists(folder)
         if not entries and not present:
             raise _not_found(instrument)
-        if _is_link(path / "candles"):
+        if is_link(path / "candles"):
             raise _delete_error(instrument, folder, "parent folder is a link")
         if entries:
             delete_instrument(path, instrument)
@@ -106,16 +107,12 @@ def _remove_instrument_folder(instrument: str, folder: Path) -> None:
 
 
 def _remove_path(path: Path) -> None:
-    if _is_link(path) or not path.is_dir():
+    if is_link(path) or not path.is_dir():
         path.unlink()
         return
     for child in path.iterdir():
         _remove_path(child)
     path.rmdir()
-
-
-def _is_link(path: Path) -> bool:
-    return path.is_symlink() or path.is_junction()
 
 
 def _delete_error(instrument: str, folder: Path, reason: str) -> SlabError:

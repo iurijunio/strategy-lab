@@ -52,16 +52,23 @@ def holdout_cut_for(
     entries = _entries(data_path, instrument_name)
     last_ts = max(entry.last_ts for entry in entries)
     last_day = np.datetime64(last_ts, "us").astype(datetime).date()
-    cut = holdout_cut(last_day, months)
+    try:
+        cut = holdout_cut(last_day, months)
+    except (ValueError, OverflowError):
+        raise _holdout_error() from None
     cut_micros = int(to_micros(cut).astype("int64"))
     earliest = min(entry.first_ts for entry in entries)
     if earliest >= cut_micros:
-        raise SlabError(
-            "holdout_unavailable",
-            "Stored candles do not reach before the holdout cut.",
-            HOLDOUT_HINT,
-        )
+        raise _holdout_error()
     return cut
+
+
+def _holdout_error() -> SlabError:
+    return SlabError(
+        "holdout_unavailable",
+        "Stored candles do not reach before the holdout cut.",
+        HOLDOUT_HINT,
+    )
 
 
 def _entries(data_path: Path, instrument_name: str) -> list[CatalogEntry]:

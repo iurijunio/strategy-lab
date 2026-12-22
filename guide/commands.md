@@ -34,7 +34,7 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 
 ## Candles
 
-`slab candles import <instrument>` reads the instrument sheet, `import` and `device` configurations. A relative `source_path` starts at the project root. `--all` reads every source year again instead of only recent months. Timestamps are in the stored clock, as `YYYY-MM-DDTHH:MM:SS`.
+`slab candles import <instrument>` reads the instrument sheet, `import` and `device` configurations. A relative `source_path` starts at the project root. `--all` reads every source year again instead of only recent months. Source candles that vanished from months older than the reread window are noticed only with `--all`. The import is refused with `device_clock_behind` when the device clock is behind the stored candles: when the last stored day is today or later. Timestamps are in the stored clock, as `YYYY-MM-DDTHH:MM:SS`.
 
 ```json
 {"instrument": "alpha", "added": 3, "corrected": 0, "months_written": ["2024-01", "2024-02"], "total": 3, "first_candle": "2024-01-10T09:00:00", "last_candle": "2024-02-15T10:10:00"}
@@ -71,8 +71,9 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `instrument_not_found` | no factory or user sheet exists for that instrument | run `slab config list`; create `configs/instruments/<name>.json` with every field |
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |
 | `wal_unavailable` | the data folder does not support safe concurrent writing | move `data_path` to a local disk; on Android, to the Linux home |
-| `data_path_unusable` | the data folder cannot be created or written | fix the permission or change `data_path` |
+| `data_path_unusable` | the data folder cannot be created or written, or a stored candle folder is a link | fix the permission, change `data_path`, or remove the link and import again |
 | `import_running` | another import is running on this device | wait for it to finish and run the command again |
+| `device_clock_behind` | the device date is on or before the last stored candle day | fix the device date and time, or, if the candles were imported with a wrong clock, delete them and import again |
 | `source_not_found` | the source path, instrument folder or Parquet files were not found | check `source_path` in `configs/import.json` and the source files |
 | `source_busy` | the source was being updated or changed during the copy | wait for the source update to finish and import again |
 | `source_invalid` | source files or candles are invalid, or stored candles use other instrument settings | fix the source candles; if settings changed, delete the stored candles and import again |

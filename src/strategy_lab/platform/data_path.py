@@ -21,11 +21,25 @@ def resolve_data_path(root: Path | str, value: Path | str) -> Path:
     return Path(root) / candidate
 
 
-def prepare_data_path(path: Path | str, system: str = sys.platform) -> Path:
+def check_data_path(path: Path | str, system: str = sys.platform) -> Path:
     target = Path(path)
     try:
+        if "\0" in str(target):
+            raise ValueError("embedded null byte")
         if system.startswith("linux"):
             _reject_blocked(target)
+    except (OSError, ValueError) as exc:
+        raise SlabError(
+            "data_path_unusable",
+            f"Data path {target} is not usable: {exc}",
+            HINT,
+        ) from None
+    return target
+
+
+def prepare_data_path(path: Path | str, system: str = sys.platform) -> Path:
+    target = check_data_path(path, system)
+    try:
         target.mkdir(parents=True, exist_ok=True)
         if not target.is_dir():
             raise SlabError(

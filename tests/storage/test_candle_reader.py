@@ -130,6 +130,26 @@ def test_holdout_cut_unavailable_when_history_is_short(tmp_path):
     assert caught.value.hint
 
 
+def test_holdout_cut_needs_a_candle_before_it(tmp_path):
+    cut = datetime(2026, 6, 18)
+    store_month(tmp_path, "2026-12", build_candles(datetime(2026, 12, 18, 9, 0)))
+    store_month(tmp_path, "2026-06", build_candles(cut))
+    with pytest.raises(SlabError) as caught:
+        holdout_cut_for(tmp_path, INSTRUMENT, 6)
+    assert caught.value.code == "holdout_unavailable"
+    earlier = build_candles(cut - timedelta(minutes=1))
+    store_month(tmp_path, "2026-06", earlier, version=2)
+    assert holdout_cut_for(tmp_path, INSTRUMENT, 6) == cut
+
+
+@pytest.mark.parametrize("months", [30000, 10**30])
+def test_holdout_cut_out_of_calendar_is_unavailable(tmp_path, months):
+    store_month(tmp_path, "2026-12", build_candles(datetime(2026, 12, 18, 9, 0)))
+    with pytest.raises(SlabError) as caught:
+        holdout_cut_for(tmp_path, INSTRUMENT, months)
+    assert caught.value.code == "holdout_unavailable"
+
+
 @pytest.mark.parametrize(
     "change",
     [

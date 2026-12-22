@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from strategy_lab.errors import SlabError
+from strategy_lab.platform.links import is_link
 from trading_core.candles.errors import CandleFileError, SourceCandleError
 from trading_core.candles.model import Candles, empty_candles
 from trading_core.candles.source import read_source
@@ -90,7 +91,7 @@ def remove_temp_dir(temp_dir: Path) -> None:
 
 def cleanup_temp_dirs(data_path: Path) -> None:
     for path in data_path.glob(f"{TEMP_PREFIX}*"):
-        if path.is_dir() and not path.is_symlink():
+        if not is_link(path) and path.is_dir():
             shutil.rmtree(path, ignore_errors=True)
         else:
             try:

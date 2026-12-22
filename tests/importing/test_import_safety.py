@@ -149,23 +149,6 @@ def test_crash_before_catalog_swap_keeps_old_and_next_cleans(
     assert [path.name for path in versions] == ["v2.parquet"]
 
 
-def test_late_device_clock_never_drops_stored_candles(instrument, source, data_path):
-    rows = [
-        source.row(datetime(2026, 12, 10, 9, 0), volume=1),
-        source.row(datetime(2026, 12, 18, 9, 0), volume=2),
-    ]
-    source.write(instrument, 2026, rows)
-    import_candles(data_path, source.root, "alpha", instrument, now=base_now())
-    rows[0] = source.row(datetime(2026, 12, 10, 9, 0), volume=7)
-    rows.append(source.row(datetime(2026, 12, 19, 9, 0), volume=3))
-    source.write(instrument, 2026, rows)
-    late = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
-    result = import_candles(data_path, source.root, "alpha", instrument, now=late)
-    assert result.corrected == 1
-    assert result.added == 0
-    assert read_all_candles_without_cut(data_path, "alpha").volume.tolist() == [7, 2]
-
-
 def test_refused_source_keeps_files_outside_the_catalog(instrument, source, data_path):
     orphan = data_path / "candles/alpha/2026-11/v1.parquet"
     orphan.parent.mkdir(parents=True)

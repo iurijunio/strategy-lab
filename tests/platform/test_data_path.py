@@ -147,6 +147,20 @@ def test_prepare_rejects_null_character(tmp_path, system):
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("path", ["/sdcard/data", "/storage/emulated/0", "/bad\0name"])
+def test_check_refuses_blocked_linux_paths(path):
+    with pytest.raises(SlabError) as exc_info:
+        data_path.check_data_path(Path(path), system="linux")
+    assert exc_info.value.code == "data_path_unusable"
+
+
+def test_check_creates_nothing(tmp_path):
+    target = tmp_path / "data"
+    for system in ("linux", "win32"):
+        assert data_path.check_data_path(target, system=system) == target
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_prepare_linux_rejects_storage(tmp_path):
     target = Path("/storage/emulated/0/data")
     with pytest.raises(SlabError) as exc_info:

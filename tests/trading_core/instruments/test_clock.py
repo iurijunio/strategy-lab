@@ -44,8 +44,3 @@ def test_dst_end(instrument):
     after = datetime(2026, 10, 25, 21, 30, tzinfo=UTC)
     assert local_day(before, instrument) == date(2026, 10, 25)
     assert local_day(after, instrument) == date(2026, 10, 25)
-
-
-def test_same_moment_same_result(instrument):
-    moment = datetime(2026, 1, 15, 23, 30, tzinfo=UTC)
-    assert local_day(moment, instrument) == local_day(moment, instrument)
