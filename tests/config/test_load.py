@@ -251,15 +251,25 @@ def test_invalid_values_refused(tmp_path, user, field):
 
 
 @pytest.mark.parametrize(
-    "user",
-    [
-        '{"max_parallel_jobs": ' + "9" * 5000 + "}",
-        '{"data_path": ' + "[" * 5000 + "]" * 5000 + "}",
-        '{"data_path": ' + '{"a":' * 5000 + "1" + "}" * 5000 + "}",
-    ],
+    "value",
+    ["[" * 20000 + "]" * 20000, '{"a":' * 20000 + "1" + "}" * 20000],
 )
-def test_pathological_input_becomes_slab_error(tmp_path, user):
-    root = make_root(tmp_path, user=user)
+def test_nesting_beyond_every_c_recursion_limit_is_invalid_json(tmp_path, value):
+    root = make_root(tmp_path, user='{"data_path": ' + value + "}")
+    expect_error(root, "config_invalid_json", file=USER_FILE)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["[" * 50 + "]" * 50, '{"a":' * 50 + "1" + "}" * 50],
+)
+def test_accepted_nesting_with_wrong_type_is_invalid_value(tmp_path, value):
+    root = make_root(tmp_path, user='{"data_path": ' + value + "}")
+    expect_error(root, "config_invalid_value", file=USER_FILE, field="data_path")
+
+
+def test_huge_integer_is_invalid_json(tmp_path):
+    root = make_root(tmp_path, user='{"max_parallel_jobs": ' + "9" * 5000 + "}")
     expect_error(root, "config_invalid_json", file=USER_FILE)
 
 
