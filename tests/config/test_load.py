@@ -4,9 +4,10 @@ from pathlib import Path
 import pytest
 
 from strategy_lab.config.load import load_config
-from strategy_lab.config.models import CONFIG_MODELS, DeviceConfig
+from strategy_lab.config.models import CONFIG_MODELS, DeviceConfig, ImportConfig
 from strategy_lab.config.paths import factory_path, project_root, user_path
 from strategy_lab.errors import SlabError
+from trading_core.instruments.model import Instrument
 
 FACTORY = {
     "max_parallel_jobs": 1,
@@ -82,7 +83,7 @@ def test_paths_resolve_from_module_not_cwd(tmp_path, monkeypatch):
 
 
 def test_public_model_metadata():
-    assert CONFIG_MODELS == {"device": DeviceConfig}
+    assert CONFIG_MODELS == {"device": DeviceConfig, "import": ImportConfig}
     schema = DeviceConfig.model_json_schema()
     for field in FACTORY:
         assert schema["properties"][field]["description"]
@@ -93,19 +94,35 @@ def test_public_model_metadata():
         model.max_parallel_jobs = 2
     with pytest.raises(Exception):
         DeviceConfig(**FACTORY, extra_field=1)
+    import_schema = ImportConfig.model_json_schema()
+    assert import_schema["properties"]["source_path"]["description"]
+    assert import_schema["properties"]["source_path"]["examples"]
+    assert import_schema["required"] == ["source_path"]
+    import_model = ImportConfig(source_path="data/source")
+    with pytest.raises(Exception):
+        import_model.source_path = "other"
+    with pytest.raises(Exception):
+        ImportConfig(source_path="data/source", extra_field=1)
 
 
 def test_real_repository_factory_loads_cleanly():
     root = project_root()
-    before = factory_path(root, "device").read_bytes()
-    loaded = load_config(root, "device")
-    assert loaded.name == "device"
-    assert isinstance(loaded.model, DeviceConfig)
-    assert set(loaded.fields) == set(DeviceConfig.model_fields)
-    for field, entry in loaded.fields.items():
-        assert entry.value == getattr(loaded.model, field)
-        assert entry.origin in {"user", "factory"}
-    assert factory_path(root, "device").read_bytes() == before
+    cases = [
+        ("device", DeviceConfig),
+        ("import", ImportConfig),
+        ("instruments/win", Instrument),
+    ]
+    before = {name: factory_path(root, name).read_bytes() for name, _ in cases}
+    for name, model_cls in cases:
+        loaded = load_config(root, name)
+        assert loaded.name == name
+        assert isinstance(loaded.model, model_cls)
+        assert set(loaded.fields) == set(model_cls.model_fields)
+        for field, entry in loaded.fields.items():
+            assert entry.value == getattr(loaded.model, field)
+            assert entry.origin in {"user", "factory"}
+    for name, _ in cases:
+        assert factory_path(root, name).read_bytes() == before[name]
 
 
 @pytest.mark.parametrize("user", [None, {}])
@@ -234,15 +251,25 @@ def test_invalid_values_refused(tmp_path, user, field):
 
 
 @pytest.mark.parametrize(
-    "user",
-    [
-        '{"max_parallel_jobs": ' + "9" * 5000 + "}",
-        '{"data_path": ' + "[" * 5000 + "]" * 5000 + "}",
-        '{"data_path": ' + '{"a":' * 5000 + "1" + "}" * 5000 + "}",
-    ],
+    "value",
+    ["[" * 20000 + "]" * 20000, '{"a":' * 20000 + "1" + "}" * 20000],
 )
-def test_pathological_input_becomes_slab_error(tmp_path, user):
-    root = make_root(tmp_path, user=user)
+def test_nesting_beyond_every_c_recursion_limit_is_invalid_json(tmp_path, value):
+    root = make_root(tmp_path, user='{"data_path": ' + value + "}")
+    expect_error(root, "config_invalid_json", file=USER_FILE)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["[" * 50 + "]" * 50, '{"a":' * 50 + "1" + "}" * 50],
+)
+def test_accepted_nesting_with_wrong_type_is_invalid_value(tmp_path, value):
+    root = make_root(tmp_path, user='{"data_path": ' + value + "}")
+    expect_error(root, "config_invalid_value", file=USER_FILE, field="data_path")
+
+
+def test_huge_integer_is_invalid_json(tmp_path):
+    root = make_root(tmp_path, user='{"max_parallel_jobs": ' + "9" * 5000 + "}")
     expect_error(root, "config_invalid_json", file=USER_FILE)
 
 

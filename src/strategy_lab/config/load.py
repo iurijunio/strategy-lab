@@ -8,9 +8,16 @@ from typing import Any, Literal
 from pydantic import BaseModel, ValidationError
 from pydantic.fields import FieldInfo
 
+from strategy_lab.config.instruments import (
+    instrument_name,
+    instrument_not_found,
+    is_instrument_config,
+    is_valid_instrument_name,
+)
 from strategy_lab.config.models import CONFIG_MODELS
 from strategy_lab.config.paths import factory_path, user_path
 from strategy_lab.errors import SlabError
+from trading_core.instruments.model import Instrument
 
 
 class _DuplicateField(Exception):
@@ -34,7 +41,7 @@ class FieldValue:
 @dataclass(frozen=True)
 class LoadedConfig:
     name: str
-    model: BaseModel
+    model: BaseModel | None
     fields: Mapping[str, FieldValue]
 
 
@@ -175,14 +182,22 @@ def validate_config(name: str, data: Mapping[str, Any], *, file: str) -> BaseMod
 
 
 def model_for(name: str) -> type[BaseModel]:
+    if is_instrument_config(name):
+        if is_valid_instrument_name(instrument_name(name)):
+            return Instrument
+        raise _unknown_config(name)
     model_cls = CONFIG_MODELS.get(name)
     if model_cls is None:
-        raise SlabError(
-            "config_not_found",
-            f"Unknown configuration '{name}'.",
-            f"Available configurations: {', '.join(CONFIG_MODELS)}.",
-        )
+        raise _unknown_config(name)
     return model_cls
+
+
+def _unknown_config(name: str) -> SlabError:
+    return SlabError(
+        "config_not_found",
+        f"Unknown configuration '{name}'.",
+        f"Available configurations: {', '.join(CONFIG_MODELS)}, instruments/<name>; names use lowercase letters, digits and '_'.",
+    )
 
 
 def load_factory_model(root: Path, name: str) -> BaseModel:
@@ -208,18 +223,29 @@ def validate_user_data(
 
 def load_config(root: Path, name: str) -> LoadedConfig:
     model_cls = model_for(name)
-    factory_model = load_factory_model(root, name)
     user_label = f"configs/{name}.json"
-    user_data = (
-        read_config_file(user_path(root, name), file=user_label, missing_ok=True) or {}
-    )
-    model = validate_user_data(name, factory_model, user_data, file=user_label)
+    if is_instrument_config(name) and not factory_path(root, name).is_file():
+        user_data = read_config_file(
+            user_path(root, name), file=user_label, missing_ok=True
+        )
+        if user_data is None:
+            raise instrument_not_found(name)
+        model = validate_config(name, user_data, file=user_label)
+        origins = {field: "user" for field in model_cls.model_fields}
+    else:
+        factory_model = load_factory_model(root, name)
+        user_data = (
+            read_config_file(user_path(root, name), file=user_label, missing_ok=True)
+            or {}
+        )
+        model = validate_user_data(name, factory_model, user_data, file=user_label)
+        origins = {
+            field: "user" if field in user_data else "factory"
+            for field in model_cls.model_fields
+        }
     fields = MappingProxyType(
         {
-            field: FieldValue(
-                value=getattr(model, field),
-                origin="user" if field in user_data else "factory",
-            )
+            field: FieldValue(getattr(model, field), origins[field])
             for field in model_cls.model_fields
         }
     )

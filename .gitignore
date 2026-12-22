@@ -14,8 +14,13 @@ AGENTS.md
 CLAUDE.md
 .pi/
 
-/data/
+/data/*
+!/data/source/
+/data/source/*
+!/data/source/WIN_N/
 /configs/device.json
+/configs/import.json
+/configs/instruments/
 .venv/
 __pycache__/
 .pytest_cache/

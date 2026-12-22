@@ -1,0 +1,14 @@
+{
+  "source_folder": "WIN_N",
+  "source_symbol": "WIN$N",
+  "price_scale": 1,
+  "tick_size": 5,
+  "point_value": 0.20,
+  "currency": "BRL",
+  "timezone": "America/Sao_Paulo",
+  "clock_offset_minutes": 0,
+  "brokerage": 0.50,
+  "fees": 0.27,
+  "slippage_ticks": 1,
+  "holdout_months": 6
+}
