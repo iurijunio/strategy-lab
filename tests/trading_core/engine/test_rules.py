@@ -140,7 +140,7 @@ def test_target_and_both_stop_kinds_refused():
         ("stop_points", 0, "stop_not_positive"),
         ("stop_points", -5, "stop_not_positive"),
         ("stop_points", True, "boolean_value"),
-        ("stop_points", 1.5, "not_integer"),
+        ("stop_points", "5", "wrong_type"),
         ("stop_points", float("nan"), "not_finite"),
         ("stop_points", float("inf"), "not_finite"),
         ("stop_percent", 0, "stop_not_positive"),

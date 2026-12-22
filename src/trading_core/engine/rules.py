@@ -4,7 +4,12 @@ from dataclasses import dataclass
 from trading_core.contracts.errors import ContractError
 from trading_core.contracts.params import check_number
 from trading_core.contracts.strategy import Strategy
-from trading_core.engine.levels import INT64_MAX, check_int64, check_product
+from trading_core.engine.levels import (
+    INT64_MAX,
+    check_int64,
+    check_product,
+    points_level,
+)
 from trading_core.instruments.model import Instrument
 
 DIRECTIONS = ("both", "long", "short")
@@ -94,7 +99,7 @@ def _not_negative(value, field):
 def _stop_points(value):
     if value is None:
         return None
-    check_number(value, "int", "stop_points")
+    check_number(value, "float", "stop_points")
     if value <= 0:
         raise ContractError(
             "stop_not_positive",
@@ -107,7 +112,7 @@ def _stop_points(value):
             "stop_points must fit in a signed 64-bit integer",
             field="stop_points",
         )
-    return value
+    return int(value) if value == int(value) else float(value)
 
 
 def _finite_float(value, field):
@@ -157,7 +162,7 @@ class Rules:
     forced_close: int
     contracts: int
     exit_mode: str
-    stop_points: int | None
+    stop_points: int | float | None
     stop_percent: float | None
     target_multiple: float | None
     slippage_ticks: int
@@ -175,7 +180,7 @@ class Rules:
         exit_mode: str,
         slippage_ticks: int,
         capacity: int,
-        stop_points: int | None = None,
+        stop_points: int | float | None = None,
         stop_percent: float | None = None,
         target_multiple: float | None = None,
         **extra: object,
@@ -241,8 +246,7 @@ class Rules:
 def check_instrument(rules: Rules, instrument: Instrument) -> None:
     tick = instrument.tick_in_stored_units
     if rules.stop_points is not None:
-        stored = check_product(rules.stop_points, instrument.price_scale, "stop_points")
-        if stored % tick != 0:
+        if points_level(rules.stop_points, instrument.price_scale) % tick != 0:
             raise ContractError(
                 "stop_not_on_tick",
                 f"stop_points must be a multiple of the instrument tick ({tick} stored units)",

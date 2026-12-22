@@ -12,7 +12,7 @@ from trading_core.contracts.strategy import Strategy
 from trading_core.engine.function_walk import reachable
 
 NUMBA_VERSION = "0.68.1"
-_ARRAY = types.Array(types.int64, 1, "C")
+_ARRAY = types.Array(types.int64, 1, "C", readonly=True)
 _PARAM_TYPES = {"int": types.int64, "float": types.float64}
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _GIL_ENSURE = "call void @numba_gil_ensure"

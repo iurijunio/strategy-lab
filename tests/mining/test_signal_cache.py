@@ -1,0 +1,277 @@
+from concurrent.futures import ThreadPoolExecutor
+import threading
+
+import numpy as np
+import pytest
+from numba import njit
+
+from strategy_lab.mining.signal_cache import (
+    ResampledCandles,
+    SignalCache,
+    signal_bytes,
+)
+from trading_core.candles.model import Candles
+from trading_core.contracts.params import ParamSpec
+from trading_core.contracts.strategy import Strategy
+from trading_core.engine.fast import SignalSet
+from trading_core.engine.run import compute_signals
+from trading_core.engine.timeframe import resample
+from trading_core.instruments.model import Instrument
+
+
+@njit(nogil=True)
+def probe_two(open_, high, low, close, volume, tick, point, level):
+    size = close.shape[0]
+    long_ = np.zeros(size, dtype=np.bool_)
+    short = np.zeros(size, dtype=np.bool_)
+    for index in range(size):
+        if close[index] > 100 + level and index % 2 == 0:
+            long_[index] = True
+        elif close[index] < 100 - level and index % 3 == 0:
+            short[index] = True
+    return long_, short
+
+
+@njit(nogil=True)
+def probe_four(open_, high, low, close, volume, tick, point, level):
+    size = close.shape[0]
+    long_ = np.zeros(size, dtype=np.bool_)
+    short = np.zeros(size, dtype=np.bool_)
+    exit_long = np.zeros(size, dtype=np.bool_)
+    exit_short = np.zeros(size, dtype=np.bool_)
+    for index in range(size):
+        if close[index] > 100 + level and index % 2 == 0:
+            long_[index] = True
+        elif close[index] < 100 - level and index % 3 == 0:
+            short[index] = True
+        exit_long[index] = close[index] > 101 + level
+        exit_short[index] = close[index] < 99 - level
+    return long_, short, exit_long, exit_short
+
+
+def make_instrument():
+    return Instrument(
+        source_folder="PROBE",
+        source_symbol="PROBE",
+        price_scale=1,
+        tick_size=1,
+        point_value=1.0,
+        currency="USD",
+        timezone="UTC",
+        clock_offset_minutes=0,
+        brokerage=0.0,
+        fees=0.0,
+        slippage_ticks=0,
+        holdout_months=1,
+    )
+
+
+def make_candles():
+    day_one = np.datetime64("2026-03-02", "D") + np.arange(540, 660) * np.timedelta64(
+        1, "m"
+    )
+    day_two = np.datetime64("2026-03-03", "D") + np.arange(540, 600) * np.timedelta64(
+        1, "m"
+    )
+    ts = np.concatenate([day_one, day_two]).astype("datetime64[us]")
+    count = ts.shape[0]
+    close = 100 + ((np.arange(count) * 7) % 13) - 6
+    close = close.astype(np.int64)
+    return Candles(
+        ts=ts,
+        open=close.copy(),
+        high=close + 1,
+        low=close - 1,
+        close=close,
+        volume=np.ones(count, dtype=np.int64),
+    )
+
+
+def make_strategy(name, signal, own_exit):
+    return Strategy(
+        name=name,
+        label=name,
+        params=(
+            ParamSpec(
+                name="level",
+                label="Level",
+                kind="signal",
+                type="int",
+                min=0,
+                max=None,
+                default=1,
+                step=1,
+                step_mode="fixed",
+            ),
+        ),
+        warmup=lambda values: int(values["level"]) % 2,
+        signal=signal,
+        own_exit=own_exit,
+    )
+
+
+def bars_from(candles):
+    return {
+        "ts": candles.ts,
+        "open": candles.open,
+        "high": candles.high,
+        "low": candles.low,
+        "close": candles.close,
+        "volume": candles.volume,
+    }
+
+
+def resampled_from(candles, timeframe):
+    grouped, last = resample(
+        candles.ts,
+        candles.open,
+        candles.high,
+        candles.low,
+        candles.close,
+        candles.volume,
+        timeframe,
+    )
+    return ResampledCandles(
+        timeframe=timeframe,
+        count=candles.ts.shape[0],
+        open=np.ascontiguousarray(grouped["open"]),
+        high=np.ascontiguousarray(grouped["high"]),
+        low=np.ascontiguousarray(grouped["low"]),
+        close=np.ascontiguousarray(grouped["close"]),
+        volume=np.ascontiguousarray(grouped["volume"]),
+        last=np.ascontiguousarray(last, dtype=np.int64),
+    )
+
+
+def check_equal(result, expected, own_exit):
+    assert np.array_equal(result.entry_long, np.flatnonzero(expected.entry_long))
+    assert np.array_equal(result.entry_short, np.flatnonzero(expected.entry_short))
+    assert result.entry_long.dtype == np.int64
+    assert result.entry_short.dtype == np.int64
+    if own_exit:
+        assert np.array_equal(result.exit_long, np.flatnonzero(expected.exit_long))
+        assert np.array_equal(result.exit_short, np.flatnonzero(expected.exit_short))
+    else:
+        assert result.exit_long is None
+        assert result.exit_short is None
+
+
+@pytest.mark.parametrize("timeframe", [1, 5])
+@pytest.mark.parametrize("level", [1, 2])
+def test_signals_equal_compute_signals(timeframe, level):
+    candles = make_candles()
+    bars = bars_from(candles)
+    instrument = make_instrument()
+    resampled = resampled_from(candles, timeframe)
+    for strategy in (
+        make_strategy("probe_two", probe_two, False),
+        make_strategy("probe_four", probe_four, True),
+    ):
+        cache = SignalCache.from_megabytes(1)
+        actual = cache.signals(strategy, {"level": level}, resampled, instrument)
+        expected = compute_signals(
+            strategy, {"level": level}, bars, timeframe, instrument
+        )
+        check_equal(actual, expected, strategy.own_exit)
+        assert len(cache) == 1
+        assert cache.size_bytes <= cache.limit_bytes
+
+
+def test_cache_reuses_and_zero_cache_works():
+    candles = make_candles()
+    bars = bars_from(candles)
+    instrument = make_instrument()
+    strategy = make_strategy("probe_two", probe_two, False)
+    resampled = resampled_from(candles, 1)
+    expected = compute_signals(strategy, {"level": 1}, bars, 1, instrument)
+    cache = SignalCache.from_megabytes(1)
+    first = cache.signals(strategy, {"level": 1}, resampled, instrument)
+    second = cache.signals(strategy, {"level": 1}, resampled, instrument)
+    assert first is second
+    assert len(cache) == 1
+    check_equal(first, expected, False)
+    zero = SignalCache(0)
+    zero_first = zero.signals(strategy, {"level": 1}, resampled, instrument)
+    zero_second = zero.signals(strategy, {"level": 1}, resampled, instrument)
+    assert len(zero) == 0
+    assert zero.size_bytes == 0
+    check_equal(zero_first, expected, False)
+    check_equal(zero_second, expected, False)
+
+
+def test_cache_limit_evicts_least_recently_used():
+    def value(size):
+        return SignalSet(
+            entry_long=np.arange(size, dtype=np.int64),
+            entry_short=np.empty(0, dtype=np.int64),
+        )
+
+    first = value(10)
+    second = value(10)
+    third = value(10)
+    big = value(100)
+    unit = signal_bytes(first)
+    assert signal_bytes(second) == unit
+    assert signal_bytes(third) == unit
+    cache = SignalCache(2 * unit)
+    cache.put("first", first)
+    cache.put("second", second)
+    assert cache.size_bytes == 2 * unit
+    assert cache.get("first") is first
+    cache.put("third", third)
+    assert cache.get("second") is None
+    assert cache.get("first") is first
+    assert cache.get("third") is third
+    assert cache.size_bytes == 2 * unit
+    cache.put("big", big)
+    assert cache.get("big") is None
+    assert len(cache) == 2
+    assert cache.size_bytes == 2 * unit
+    zero = SignalCache(0)
+    zero.put("first", first)
+    assert len(zero) == 0
+    with pytest.raises(ValueError):
+        SignalCache(-1)
+
+
+def test_concurrent_same_signal_and_multiple_keys():
+    candles = make_candles()
+    bars = bars_from(candles)
+    instrument = make_instrument()
+    strategy = make_strategy("probe_two", probe_two, False)
+    expected = {
+        (timeframe, level): compute_signals(
+            strategy, {"level": level}, bars, timeframe, instrument
+        )
+        for timeframe in (1, 5)
+        for level in (1, 2)
+    }
+    cache = SignalCache.from_megabytes(1)
+    same_mode = resampled_from(candles, 5)
+    barrier = threading.Barrier(8)
+
+    def ask_same(_):
+        barrier.wait()
+        return cache.signals(strategy, {"level": 1}, same_mode, instrument)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        same_results = list(pool.map(ask_same, range(8)))
+    for result in same_results:
+        check_equal(result, expected[(5, 1)], False)
+    assert len(cache) == 1
+
+    modes = {timeframe: resampled_from(candles, timeframe) for timeframe in (1, 5)}
+    jobs = [
+        (timeframe, level) for _ in range(4) for timeframe in (1, 5) for level in (1, 2)
+    ]
+
+    def ask_job(job):
+        timeframe, level = job
+        result = cache.signals(strategy, {"level": level}, modes[timeframe], instrument)
+        return job, result
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        mixed = list(pool.map(ask_job, jobs))
+    for (timeframe, level), result in mixed:
+        check_equal(result, expected[(timeframe, level)], False)
+    assert cache.size_bytes <= cache.limit_bytes
