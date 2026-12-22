@@ -10,8 +10,14 @@ import pytest
 
 from strategy_lab.cli.main import main
 
-FACTORY = {"max_parallel_jobs": 1, "max_memory_mb": 1024, "data_path": "data"}
-DEVICE = {"max_parallel_jobs": 1, "max_memory_mb": 1024, "data_path": "data"}
+FACTORY = {
+    "max_parallel_jobs": 1,
+    "max_memory_mb": 1024,
+    "data_path": "data",
+    "cores": 1,
+    "signal_cache_mb": 256,
+}
+DEVICE = dict(FACTORY)
 IMPORT = {"source_path": "data/source"}
 SHEET = {
     "source_folder": "ALPHA_P",

@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 
 from strategy_lab.cli.main import _build_parser
-from strategy_lab.config.models import CONFIG_MODELS
-from trading_core.instruments.model import Instrument
+from strategy_lab.config.models import CONFIG_MODELS, InstrumentSheet, StrategyConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = ROOT / "guide" / "commands.md"
@@ -57,7 +56,8 @@ def test_error_codes_match_the_guide():
     ("name", "model"),
     [
         *[(name, CONFIG_MODELS[name]) for name in sorted(CONFIG_MODELS)],
-        ("instruments/<name>", Instrument),
+        ("instruments/<name>", InstrumentSheet),
+        ("strategies/<name>", StrategyConfig),
     ],
 )
 def test_configuration_fields_match_the_guide(name, model):

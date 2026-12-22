@@ -1,10 +1,15 @@
 import json
 from pathlib import Path
 
-from strategy_lab.config.models import ImportConfig
-from trading_core.instruments.model import Instrument
+from strategy_lab.config.models import ImportConfig, InstrumentSheet
 
-DEVICE = {"max_parallel_jobs": 1, "max_memory_mb": 1024, "data_path": "data"}
+DEVICE = {
+    "max_parallel_jobs": 1,
+    "max_memory_mb": 1024,
+    "data_path": "data",
+    "cores": 1,
+    "signal_cache_mb": 256,
+}
 IMPORT = {"source_path": "data/source"}
 INSTRUMENT = {
     "source_folder": "ALPHA_N",
@@ -106,6 +111,12 @@ def test_list_includes_import_and_instruments_sorted(tmp_path, run):
                 "user_file": "configs/instruments/gamma.json",
                 "user_file_exists": True,
             },
+            {
+                "name": "search",
+                "factory_file": "configs/defaults/search.json",
+                "user_file": "configs/search.json",
+                "user_file_exists": False,
+            },
         ]
     }
 
@@ -162,17 +173,17 @@ def test_cli_instrument_commands(tmp_path, run):
     assert code == 0 and err == ""
     payload = json.loads(out)
     assert payload["name"] == ALPHA
-    assert set(payload["fields"]) == set(Instrument.model_fields)
+    assert set(payload["fields"]) == set(InstrumentSheet.model_fields)
     assert all(entry["origin"] == "factory" for entry in payload["fields"].values())
     assert payload["fields"]["holdout_months"] == {
         "value": 6,
         "origin": "factory",
-        "description": Instrument.model_fields["holdout_months"].description,
-        "example": Instrument.model_fields["holdout_months"].examples[0],
+        "description": InstrumentSheet.model_fields["holdout_months"].description,
+        "example": InstrumentSheet.model_fields["holdout_months"].examples[0],
     }
     code, out, err = run(["config", "schema", ALPHA], root)
     assert code == 0 and err == ""
-    assert json.loads(out) == Instrument.model_json_schema()
+    assert json.loads(out) == InstrumentSheet.model_json_schema(by_alias=True)
     assert not (root / "configs" / "instruments").exists()
     code, out, err = run(["config", "set", ALPHA, "holdout_months", "0"], root)
     assert code == 1 and out == ""
@@ -205,7 +216,7 @@ def test_cli_user_only_instrument_and_missing_errors(tmp_path, run):
     assert all(entry["origin"] == "user" for entry in payload["fields"].values())
     code, out, err = run(["config", "schema", BETA], root)
     assert code == 0 and err == ""
-    assert json.loads(out) == Instrument.model_json_schema()
+    assert json.loads(out) == InstrumentSheet.model_json_schema(by_alias=True)
     code, out, err = run(["config", "set", BETA, "holdout_months", "8"], root)
     assert code == 0 and err == ""
     data = json.loads(beta.read_text(encoding="utf-8"))

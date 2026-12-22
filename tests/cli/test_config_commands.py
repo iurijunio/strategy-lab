@@ -28,6 +28,12 @@ def test_list_reports_files_and_survives_malformed_configs(
                 "user_file": "configs/import.json",
                 "user_file_exists": False,
             },
+            {
+                "name": "search",
+                "factory_file": "configs/defaults/search.json",
+                "user_file": "configs/search.json",
+                "user_file_exists": False,
+            },
         ]
     }
     write_user(project, b"{")
@@ -60,6 +66,8 @@ def test_show_lists_each_field_with_details(project, run):
     assert fields["max_parallel_jobs"]["value"] == 1
     assert fields["max_memory_mb"]["value"] == 1024
     assert fields["data_path"]["value"] == "data"
+    assert fields["cores"]["value"] == 1
+    assert fields["signal_cache_mb"]["value"] == 256
 
 
 def test_set_updates_value_and_keeps_show_shape(project, run):
@@ -149,24 +157,24 @@ def test_unknown_config_keeps_config_not_found(project, run, argv):
 
 
 def test_unknown_field_keeps_config_unknown_field(project, run, write_user):
-    code, out, err = run(["config", "set", "device", "cores", "4"], project)
+    code, out, err = run(["config", "set", "device", "threads", "4"], project)
     assert code == 1 and out == ""
     payload = json.loads(err)
     assert payload["code"] == "config_unknown_field"
-    assert payload["field"] == "cores"
+    assert payload["field"] == "threads"
     assert payload["file"] == USER_FILE
     assert not (project / USER_FILE).exists()
-    code, out, err = run(["config", "reset", "device", "cores"], project)
+    code, out, err = run(["config", "reset", "device", "threads"], project)
     assert code == 1 and out == ""
     payload = json.loads(err)
     assert payload["code"] == "config_unknown_field"
-    assert payload["field"] == "cores"
-    write_user(project, '{"cores": 4}\n')
+    assert payload["field"] == "threads"
+    write_user(project, '{"threads": 4}\n')
     code, out, err = run(["config", "show", "device"], project)
     assert code == 1 and out == ""
     payload = json.loads(err)
     assert payload["code"] == "config_unknown_field"
-    assert payload["field"] == "cores"
+    assert payload["field"] == "threads"
 
 
 def test_reset_field_then_whole_config(project, run):

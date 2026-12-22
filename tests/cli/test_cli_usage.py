@@ -30,6 +30,8 @@ USAGE_CASES = [
     ["config", "reset", "device", "max_parallel_jobs", "extra"],
     ["config", "schema"],
     ["config", "schema", "device", "extra"],
+    ["config", "create"],
+    ["config", "create", "strategies/x", "--instrument", "a"],
 ]
 
 
@@ -73,6 +75,7 @@ def test_usage_errors_are_json_and_do_not_resolve_root(monkeypatch, run, argv):
         (["config", "set", "--help"], "Set a configuration value."),
         (["config", "reset", "--help"], "Reset configuration values."),
         (["config", "schema", "--help"], "Show the configuration JSON Schema."),
+        (["config", "create", "--help"], "Create strategy ranges for another instrument."),
     ],
 )
 def test_help_is_plain_text_and_does_not_resolve_root(monkeypatch, run, argv, expected):

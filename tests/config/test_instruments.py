@@ -7,7 +7,7 @@ from strategy_lab.config.load import load_config
 from strategy_lab.config.paths import factory_path, user_path
 from strategy_lab.config.store import reset_config, reset_value, set_value
 from strategy_lab.errors import SlabError
-from trading_core.instruments.model import Instrument
+from strategy_lab.config.models import InstrumentSheet
 
 INSTRUMENT = {
     "source_folder": "ALPHA_N",
@@ -73,9 +73,9 @@ def test_factory_backed_instrument_loads_and_user_overrides(tmp_path):
     before = snapshot(root)
     loaded = load_config(root, NAME)
     assert loaded.name == NAME
-    assert isinstance(loaded.model, Instrument)
+    assert isinstance(loaded.model, InstrumentSheet)
     assert snapshot(root) == before
-    assert set(loaded.fields) == set(Instrument.model_fields)
+    assert set(loaded.fields) == set(InstrumentSheet.model_fields)
     for field, value in INSTRUMENT.items():
         assert loaded.fields[field].value == value
         assert loaded.fields[field].origin == "factory"
@@ -123,7 +123,7 @@ def test_user_only_instrument_marks_every_field_as_user(tmp_path):
     before = snapshot(root)
     loaded = load_config(root, NAME)
     assert snapshot(root) == before
-    assert set(loaded.fields) == set(Instrument.model_fields)
+    assert set(loaded.fields) == set(InstrumentSheet.model_fields)
     for field, value in INSTRUMENT.items():
         assert loaded.fields[field] == type(loaded.fields[field])(value, "user")
 

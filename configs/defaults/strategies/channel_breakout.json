@@ -1,0 +1,125 @@
+{
+  "exit_modes": [
+    "opposite_signal",
+    "no_signal_exit",
+    "reverse"
+  ],
+  "instruments": {
+    "win": {
+      "channel_period": {
+        "default": {
+          "from": 5,
+          "to": 400,
+          "step": "10%",
+          "test_zero": false
+        },
+        "M1": {
+          "from": 5,
+          "to": 2000,
+          "step": "10%",
+          "test_zero": false
+        }
+      },
+      "offset_ticks": {
+        "default": {
+          "from": 0,
+          "to": 5,
+          "step": 1,
+          "test_zero": false
+        }
+      },
+      "min_width_points": {
+        "default": {
+          "from": 300,
+          "to": 3600,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M1": {
+          "from": 150,
+          "to": 4500,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M2": {
+          "from": 200,
+          "to": 2700,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M3": {
+          "from": 250,
+          "to": 2700,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M5": {
+          "from": 300,
+          "to": 3600,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M7": {
+          "from": 350,
+          "to": 4300,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M9": {
+          "from": 400,
+          "to": 4900,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M10": {
+          "from": 450,
+          "to": 5100,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M11": {
+          "from": 450,
+          "to": 5400,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M13": {
+          "from": 500,
+          "to": 5900,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M15": {
+          "from": 550,
+          "to": 6300,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M17": {
+          "from": 600,
+          "to": 6600,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M20": {
+          "from": 800,
+          "to": 7300,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M30": {
+          "from": 1000,
+          "to": 9100,
+          "step": "25%",
+          "test_zero": true
+        },
+        "M60": {
+          "from": 1450,
+          "to": 12800,
+          "step": "25%",
+          "test_zero": true
+        }
+      }
+    }
+  }
+}

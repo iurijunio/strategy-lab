@@ -28,6 +28,7 @@ WIN_SHEET = ROOT / "configs" / "defaults" / "instruments" / "win.json"
 @lru_cache(maxsize=1)
 def source_candles():
     sheet = json.loads(WIN_SHEET.read_text(encoding="utf-8"))
+    sheet = {key: sheet[key] for key in Instrument.model_fields}
     paths = sorted(
         path
         for path in SOURCE.glob("year=*/data_0.parquet")

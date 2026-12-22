@@ -20,6 +20,8 @@ CLAUDE.md
 !/data/source/WIN_N/
 /configs/device.json
 /configs/import.json
+/configs/search.json
+/configs/strategies/
 /configs/instruments/
 .venv/
 __pycache__/

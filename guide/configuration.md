@@ -9,6 +9,8 @@ Limits and choices live in JSON files, never in code.
 - Deleting a line or the whole user file returns those values to factory.
 - The user file can be edited by hand or with `slab config`. Both go through the same checks.
 - One invalid value refuses the whole file, before anything runs. A refused `set` leaves the file untouched.
+- Overrides merge by key: changing one timeframe or parameter keeps the other factory values. A range is replaced whole, and lists are replaced whole.
+- A dotted path selects a nested value, for example `instruments.win.channel_period.M1`. Lists and ranges are written as JSON on the command line.
 
 ## Change a value
 
@@ -16,6 +18,9 @@ Limits and choices live in JSON files, never in code.
 uv run slab config show device
 uv run slab config set device max_parallel_jobs 4
 uv run slab config reset device max_parallel_jobs
+uv run slab config set strategies/channel_breakout instruments.win.channel_period.M1 '{"from":5,"to":2000,"step":"10%","test_zero":false}'
+uv run slab config reset strategies/channel_breakout instruments.win.channel_period.M1
+uv run slab config create strategies/channel_breakout --instrument wdo --from win
 ```
 
 Agents: values belong to the user. Change one only when the user asks, and confirm the result with `slab config show`.
@@ -29,6 +34,8 @@ Limits of the machine. `configs/device.json` stays out of git, because each devi
 | `max_parallel_jobs` | 1 | integer, 1 or more: jobs running at the same time |
 | `max_memory_mb` | 1024 | integer, 1 or more: memory available to the program, in megabytes |
 | `data_path` | `data` | non-empty text: folder for candles and databases; a relative path starts at the project root |
+| `cores` | 1 | integer, 1 or more: processor cores the automatic search may use |
+| `signal_cache_mb` | 256 | integer, 0 or more: memory, in megabytes, allowed for reusing computed signals |
 
 On Linux, `data_path` is refused inside `/sdcard` and `/storage`, because Android shared folders do not guarantee file locks.
 
@@ -40,14 +47,47 @@ Origin folder of the candles. `configs/import.json` stays out of git, because ea
 |---|---|---|
 | `source_path` | `data/source` | text: folder with the source candles; a relative path starts at the project root; no null character |
 
+## `search`
+
+General settings of the automatic search. `configs/search.json` stays out of git, because each device keeps only its changes.
+
+A range has `from`, `to` and `step`. The step is a positive percentage text such as `"10%"`, relative to the previous value, or a plain positive number for a fixed step. Ranges of this file do not take `test_zero`. `from` must not be greater than `to`, and a relative step needs `from` above zero. No number may be greater than 9223372036854775807.
+
+| Field | Factory | Accepts |
+|---|---|---|
+| `directions` | `long`, `short`, `both` | list of known directions, without repeats |
+| `stop_types` | `points`, `percent` | list of known stop types, without repeats |
+| `stop_percent` | 0.08 to 1.0, step 25% | range of stop size as a percentage of price; values above zero |
+| `target_types` | `stop_multiple` | list of known target types, without repeats |
+| `target_multiple` | 0.5 to 6.0, step 0.5 | range of target size as a multiple of the stop; values above zero |
+| `time_step_minutes` | 30 | integer, 1 or more: spacing between tested entry times, in minutes |
+| `min_weekdays` | 2 | integer from 1 to 7: smallest weekday group tested, in days |
+| `max_tests_per_round` | 100000 | integer, 1 or more: maximum distinct tests in one round |
+| `max_tests_without_new` | 50000 | integer, 0 or more: consecutive tests without a new find that end the round; 0 disables it |
+| `batch_size` | 216 | integer, 1 or more: tests per batch, equal on every device |
+| `stop_bins` | 3 | integer, 1 or more: stop divisions of the search archive |
+| `target_bins` | 3 | integer, 1 or more: target divisions of the search archive |
+| `parameter_bins` | 2 | integer, 1 or more: divisions per parameter in the search archive |
+| `max_split_parameters` | 3 | integer, 0 or more: at most this many parameters split the archive cells |
+| `good_region_min_trades` | 400 | integer, 1 or more: minimum trades of a good region |
+| `good_region_min_fr` | 2.0 | number above zero: minimum FR value to store a good region |
+| `near_copy_max_steps` | 2 | integer, 0 or more: maximum distance in steps between near copies |
+| `good_marker_min_members` | 3 | integer, 1 or more: members needed to mark a good cluster |
+| `seed_min_fr` | 5.0 | number above zero: FR of the best member needed to send a line to the sweep |
+
 ## `instruments/<name>`
 
 Sheet of an asset. The name uses lowercase letters, digits and `_`. `configs/instruments/` stays out of git, because each device may have its own sheets.
 
 - A factory sheet in `configs/defaults/instruments/<name>.json` supplies the fields the user sheet does not change.
-- Without a factory sheet, `configs/instruments/<name>.json` must contain every field, and every field has origin `user`.
+- Without a factory sheet, `configs/instruments/<name>.json` must contain every required field, and every field has origin `user`.
 - Resetting a field without a factory value is refused; use `slab config set` to change it.
 - Resetting the whole sheet deletes a user-only sheet.
+- The six automatic search fields are optional as a group: a sheet without them still imports candles. Giving some of them without the others is refused, naming the missing field.
+- `timeframes` are written as `M` followed by minutes from 1 to 1440, without repeats.
+- `trading_days` accepts `mon`, `tue`, `wed`, `thu`, `fri`, `sat` and `sun`, without repeats.
+- Times use `HH:MM`. `last_entry_time` is later than `first_entry_time`; `forced_close_time` is not earlier than `last_entry_time`.
+- `stop_points` holds a `default` range and optional ranges per timeframe. Ranges take `from`, `to` and `step`, without `test_zero`. Values must be at least one tick.
 
 | Field | Factory | Accepts |
 |---|---|---|
@@ -63,8 +103,14 @@ Sheet of an asset. The name uses lowercase letters, digits and `_`. `configs/ins
 | `fees` | `0.27` | number zero or more: exchange fees per contract on each side |
 | `slippage_ticks` | `1` | integer zero or more: ticks lost on each side |
 | `holdout_months` | `6` | integer, 1 or more: calendar months kept out of mining |
+| `timeframes` | `M1`, `M2`, `M3`, `M5`, `M7`, `M9`, `M10`, `M11`, `M13`, `M15`, `M17`, `M20`, `M30` | non-empty list of unique timeframes, `M` plus minutes from 1 to 1440 |
+| `trading_days` | `mon` to `fri` | non-empty list of unique weekdays from `mon` to `sun` |
+| `first_entry_time` | `09:00` | time in `HH:MM`: earliest entry window start |
+| `last_entry_time` | `18:00` | time in `HH:MM`, later than `first_entry_time`: latest entry window end |
+| `forced_close_time` | `18:00` | time in `HH:MM`, not earlier than `last_entry_time`: latest forced close |
+| `stop_points` | 100 to 1400, step 25% | object with a `default` range and optional ranges per timeframe, values at least one tick |
 
-Add an instrument by hand by creating its user sheet with every field, for example `configs/instruments/alpha.json`:
+Add an instrument by hand by creating its user sheet with every required field, for example `configs/instruments/alpha.json`:
 
 ```json
 {
@@ -82,3 +128,36 @@ Add an instrument by hand by creating its user sheet with every field, for examp
   "holdout_months": 6
 }
 ```
+
+## `strategies/<name>`
+
+Ranges of a strategy. The factory file is `configs/defaults/strategies/<name>.json`; the user file is `configs/strategies/<name>.json` and stays out of git. Only strategy modules of `trading_core.strategies` can be configured; an unknown strategy gives `strategy_not_found`.
+
+Each range has `from`, `to`, `step` and `test_zero`. The step is a positive percentage text such as `"10%"`, relative to the previous value, or a plain positive number for a fixed step. `from` must not be greater than `to`, and a relative step needs `from` above zero. No number may be greater than 9223372036854775807. `test_zero` defaults to false and tests the filter disabled with value zero; it is refused when the parameter minimum is above zero.
+
+For each asset, every strategy parameter needs a `default` range. Optional keys written as `M` plus minutes add ranges for one timeframe. Values must stay between the parameter minimum and maximum; number types must match the parameter. The asset name uses lowercase letters, digits and `_`. Ranges are replaced whole; other keys merge, so changing one timeframe or parameter keeps the factory ranges.
+
+`exit_modes` accepts `opposite_signal`, `no_signal_exit` and `reverse`, without repeats. `own_exit` is accepted only for a strategy that declares it. Ranges of this file replace list values whole.
+
+```json
+{
+  "exit_modes": ["opposite_signal", "no_signal_exit", "reverse"],
+  "instruments": {
+    "alpha": {
+      "size": {
+        "default": {"from": 5, "to": 400, "step": "10%", "test_zero": false},
+        "M1": {"from": 5, "to": 2000, "step": "10%", "test_zero": false}
+      }
+    }
+  },
+  "main_parameters": ["size"]
+}
+```
+
+| Field | Factory | Accepts |
+|---|---|---|
+| `exit_modes` | `opposite_signal`, `no_signal_exit`, `reverse` | non-empty list of known exit modes, without repeats; `own_exit` only when the strategy declares it |
+| `instruments` | ranges for the factory asset | mapping of asset name to every strategy parameter, each with a `default` range and optional timeframe ranges |
+| `main_parameters` | none | optional list of strategy parameter names used when there are more parameters than `max_split_parameters` |
+
+`slab config create strategies/<strategy> --instrument <asset> --from <origin>` copies the merged ranges of the origin asset into the user file for the new asset. It refuses an asset without a sheet, an origin without ranges, and a destination that already has ranges. The answer warns that values in points need review for the new instrument.

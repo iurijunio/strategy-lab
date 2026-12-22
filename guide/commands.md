@@ -26,11 +26,26 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab config reset <name> <field>` | returns one value to factory |
 | `slab config reset <name>` | deletes the user file, so everything returns to factory |
 | `slab config schema <name>` | shows the JSON Schema of the file |
+| `slab config create strategies/<strategy> --instrument <asset> --from <asset>` | copies the origin ranges into the user file for a new asset and warns that values in points need review |
 | `slab doctor` | checks SQLite, the data folder and safe concurrent writing on this device |
 | `slab candles import <instrument>` | imports the missing source candles and reports how many were added or corrected |
 | `slab candles list` | shows, per instrument, candle count, first and last candle, holdout months, cut date and any error |
 | `slab candles verify <instrument>` | rereads every stored file under the import lock and checks count and signature |
 | `slab candles delete <instrument>` | deletes the stored candles of one instrument from the project; the source never changes |
+
+## Config
+
+Configuration names include `device`, `import`, `search`, `instruments/<name>` and `strategies/<name>`. `set` and `reset` accept a dotted path for nested values; lists and ranges are written as JSON. A range is replaced whole, other keys merge, and resetting a key returns it to factory.
+
+- `slab config set strategies/channel_breakout instruments.win.channel_period.M1 '{"from":5,"to":2000,"step":"10%","test_zero":false}'`
+- `slab config reset strategies/channel_breakout instruments.win.channel_period.M1`
+- `slab config set instruments/win timeframes '["M1","M5"]'`
+
+`slab config create strategies/<strategy> --instrument <asset> --from <origin>` refuses an asset without a sheet (`instrument_not_found`), an origin without ranges (`config_invalid_value`) and a destination that already has ranges (`config_invalid_value`). Success adds a `warning` field to the answer:
+
+```json
+{"name": "strategies/channel_breakout", "fields": {"instruments": {"value": {"alpha": {"size": {"default": {"from": 5, "to": 400, "step": "10%", "test_zero": false}}}}}}, "warning": "Ranges in points come from the origin instrument and need review for the new instrument."}
+```
 
 ## Candles
 
@@ -69,6 +84,7 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `config_duplicate_field` | the same field appears twice | keep only one |
 | `config_invalid_value` | wrong type or out of range | run `slab config schema <name>` for the accepted values |
 | `instrument_not_found` | no factory or user sheet exists for that instrument | run `slab config list`; create `configs/instruments/<name>.json` with every field |
+| `strategy_not_found` | no strategy module or factory configuration exists for that strategy | check the strategy name and that its module exists in `trading_core.strategies` |
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |
 | `wal_unavailable` | the data folder does not support safe concurrent writing | move `data_path` to a local disk; on Android, to the Linux home |
 | `data_path_unusable` | the data folder cannot be created or written, or a stored candle folder is a link | fix the permission, change `data_path`, or remove the link and import again |

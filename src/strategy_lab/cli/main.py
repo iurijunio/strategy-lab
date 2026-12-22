@@ -97,6 +97,15 @@ def _build_parser() -> ArgumentParser:
     )
     schema.add_argument("name", help="Configuration name.")
     schema.set_defaults(handler=run_config)
+    create = actions.add_parser(
+        "create",
+        help="Create strategy ranges for another instrument.",
+        description="Create strategy ranges for another instrument.",
+    )
+    create.add_argument("name", help="Strategy configuration name.")
+    create.add_argument("--instrument", required=True, help="New instrument asset.")
+    create.add_argument("--from", dest="origin", required=True, help="Origin instrument asset.")
+    create.set_defaults(handler=run_config)
     doctor = commands.add_parser(
         "doctor",
         help="Check the device environment.",

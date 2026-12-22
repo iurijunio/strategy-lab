@@ -3,12 +3,44 @@
   "source_symbol": "WIN$N",
   "price_scale": 1,
   "tick_size": 5,
-  "point_value": 0.20,
+  "point_value": 0.2,
   "currency": "BRL",
   "timezone": "America/Sao_Paulo",
   "clock_offset_minutes": 0,
-  "brokerage": 0.50,
+  "brokerage": 0.5,
   "fees": 0.27,
   "slippage_ticks": 1,
-  "holdout_months": 6
+  "holdout_months": 6,
+  "timeframes": [
+    "M1",
+    "M2",
+    "M3",
+    "M5",
+    "M7",
+    "M9",
+    "M10",
+    "M11",
+    "M13",
+    "M15",
+    "M17",
+    "M20",
+    "M30"
+  ],
+  "trading_days": [
+    "mon",
+    "tue",
+    "wed",
+    "thu",
+    "fri"
+  ],
+  "first_entry_time": "09:00",
+  "last_entry_time": "18:00",
+  "forced_close_time": "18:00",
+  "stop_points": {
+    "default": {
+      "from": 100,
+      "to": 1400,
+      "step": "25%"
+    }
+  }
 }

@@ -9,7 +9,13 @@ from strategy_lab.config.paths import user_path
 from strategy_lab.config.store import reset_config, reset_value, set_value
 from strategy_lab.errors import SlabError
 
-FACTORY = {"max_parallel_jobs": 1, "max_memory_mb": 1024, "data_path": "data"}
+FACTORY = {
+    "max_parallel_jobs": 1,
+    "max_memory_mb": 1024,
+    "data_path": "data",
+    "cores": 1,
+    "signal_cache_mb": 256,
+}
 USER_FILE = "configs/device.json"
 BASE_USER = b'{\n  "max_parallel_jobs": 4\n}\n'
 
@@ -69,7 +75,7 @@ def test_set_writes_changed_and_keeps_other_fields(root):
         (BASE_USER, "max_memory_mb", 0, "config_invalid_value", "max_memory_mb"),
         (BASE_USER, "max_memory_mb", "1024", "config_invalid_value", "max_memory_mb"),
         (BASE_USER, "data_path", "   ", "config_invalid_value", "data_path"),
-        (BASE_USER, "cores", 8, "config_unknown_field", "cores"),
+        (BASE_USER, "threads", 8, "config_unknown_field", "threads"),
         (b'{"max_parallel_jobs":', "data_path", "storage", "config_invalid_json", None),
     ],
 )
@@ -192,9 +198,9 @@ def test_reset_value_repairs_invalid_field(root):
             "max_memory_mb",
         ),
         (
-            b'{\n  "max_parallel_jobs": 0,\n  "cores": 4\n}\n',
+            b'{\n  "max_parallel_jobs": 0,\n  "threads": 4\n}\n',
             "config_unknown_field",
-            "cores",
+            "threads",
         ),
         (b'{"max_parallel_jobs": 0,', "config_invalid_json", None),
     ],
@@ -266,20 +272,20 @@ def test_unknown_config_and_field_refused(root):
         set_value,
         root,
         "device",
-        "cores",
+        "threads",
         4,
         code="config_unknown_field",
         file=USER_FILE,
-        field="cores",
+        field="threads",
     )
     expect_error(
         reset_value,
         root,
         "device",
-        "cores",
+        "threads",
         code="config_unknown_field",
         file=USER_FILE,
-        field="cores",
+        field="threads",
     )
     assert config_files(root) == set()
 
