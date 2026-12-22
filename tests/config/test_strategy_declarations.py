@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -41,6 +42,53 @@ def test_strategy_lookup_refuses_unknown(name):
     error = info.value
     assert (error.code, error.file, error.field) == ("strategy_not_found", None, None)
     assert error.message and error.hint
+
+
+def install_strategy(monkeypatch, strategy):
+    class Info:
+        name = strategy.name
+
+    monkeypatch.setattr(
+        strategy_registry.pkgutil,
+        "iter_modules",
+        lambda path: [Info()],
+    )
+    monkeypatch.setattr(
+        strategy_registry.importlib,
+        "import_module",
+        lambda name: SimpleNamespace(strategy=strategy),
+    )
+
+
+@pytest.mark.parametrize("reserved", ["stop", "target", "window_start"])
+def test_reserved_parameter_name_refused_when_loading_strategy(monkeypatch, reserved):
+    strategy = Strategy(
+        name="reserved_probe",
+        label="Reserved probe",
+        params=(
+            ParamSpec(
+                name=reserved,
+                label="Reserved",
+                kind="signal",
+                type="int",
+                min=1,
+                max=None,
+                default=1,
+                step=1,
+                step_mode="fixed",
+            ),
+        ),
+        warmup=lambda values: 0,
+        signal=lambda *args: None,
+    )
+    install_strategy(monkeypatch, strategy)
+    with pytest.raises(SlabError) as info:
+        strategy_registry.get_strategy("reserved_probe")
+    error = info.value
+    assert error.code == "strategy_invalid"
+    assert "reserved_probe" in error.message
+    assert reserved in error.message
+    assert error.hint and "reserved" in error.hint.lower()
 
 
 def fake_strategies(monkeypatch):

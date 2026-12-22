@@ -7,6 +7,7 @@ from strategy_lab import strategies as strategy_registry
 from strategy_lab.config.checks import INSTRUMENT_SEARCH_FIELDS
 from strategy_lab.config.load import LoadedConfig, load_config
 from strategy_lab.errors import SlabError
+from strategy_lab.mining.genes import STOP_GENE, TARGET_GENE, WINDOW_START_GENE
 from strategy_lab.mining.rounds import (
     Gene,
     RemovedCombination,
@@ -222,9 +223,9 @@ def search_plan(
         target_type: str,
     ) -> tuple[Gene, ...]:
         return parameters_for(timeframe) + (
-            Gene("stop", stop_for(timeframe, stop_type)),
-            Gene("target", target_for(target_type)),
-            Gene("window_start", starts),
+            Gene(STOP_GENE, stop_for(timeframe, stop_type)),
+            Gene(TARGET_GENE, target_for(target_type)),
+            Gene(WINDOW_START_GENE, starts),
         )
 
     rounds, removed = build_rounds(

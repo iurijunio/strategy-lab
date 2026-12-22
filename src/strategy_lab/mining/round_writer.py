@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import numpy as np
 
+from strategy_lab.mining.genes import WINDOW_START_GENE
 from strategy_lab.mining.round_files import (
     KIND_LINES,
     KIND_REGIONS,
@@ -62,7 +63,7 @@ class RoundWriter:
         self._connection = None
 
     def _gene_table(self, gene):
-        if gene.name == "window_start":
+        if gene.name == WINDOW_START_GENE:
             return np.asarray(
                 [minutes_value(value) for value in gene.values], dtype=np.int64
             )

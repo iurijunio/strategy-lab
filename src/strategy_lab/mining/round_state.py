@@ -36,6 +36,7 @@ class RoundState:
         self.sharpe_m2 = 0.0
         self.sharpe_best = None
         self.scores = {}
+        self.cells = set()
         self.stop_reason = None
         self.batches = 0
 
@@ -50,6 +51,7 @@ class RoundState:
 
     def add_test(self, positions, key, result, chunks):
         self.tests += 1
+        self.cells.add(self.layout.measure(positions))
         if self.best_score is None or result.score > self.best_score:
             self.best_score = result.score
         self.scores[key] = result.score

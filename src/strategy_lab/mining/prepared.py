@@ -2,11 +2,13 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from strategy_lab.mining.genes import WINDOW_START_GENE
 from strategy_lab.mining.rounds import Round
 from strategy_lab.mining.signal_cache import (
     ResampledCandles,
     SignalCache,
 )
+from strategy_lab.mining.time_value import minutes_value
 from trading_core.candles.model import Candles
 from trading_core.contracts.errors import ContractError
 from trading_core.contracts.strategy import Strategy
@@ -57,13 +59,6 @@ class PreparedRound:
     signal_cache: SignalCache
 
 
-def _minutes(value):
-    if isinstance(value, str):
-        hours, minutes = value.split(":")
-        return int(hours) * 60 + int(minutes)
-    return int(value)
-
-
 def _columns(candles):
     ts = np.ascontiguousarray(candles.ts)
     if ts.dtype != np.dtype("datetime64[us]"):
@@ -90,25 +85,15 @@ def _timeframe_minutes(timeframe):
 
 def _window_starts(round_item):
     gene = next(
-        (item for item in round_item.genes if item.name == "window_start"),
+        (item for item in round_item.genes if item.name == WINDOW_START_GENE),
         None,
     )
     if gene is None:
-        raise ValueError("round has no window_start gene")
-    starts = tuple(dict.fromkeys(_minutes(value) for value in gene.values))
+        raise ValueError(f"round has no {WINDOW_START_GENE} gene")
+    starts = tuple(dict.fromkeys(minutes_value(value) for value in gene.values))
     if not starts:
-        raise ValueError("round has no window_start values")
+        raise ValueError(f"round has no {WINDOW_START_GENE} values")
     return starts
-
-
-def _share_grids(items, ts, minute, weekday, close):
-    first = items[0][1]
-    shared = {name: getattr(first, name) for name in SHARED_GRID_FIELDS}
-    shared["ts"] = ts
-    shared["minute"] = minute
-    shared["weekday"] = weekday
-    shared["close"] = close
-    return {start: replace(grid, **shared) for start, grid in items}
 
 
 def prepare_round(
@@ -153,7 +138,9 @@ def prepare_round(
         weekdays,
         int(forced_close_time),
     )
-    raw = []
+    shared = None
+    grids = {}
+    sessions = None
     for start in times:
         grid = prepare_grid(
             ts,
@@ -165,9 +152,15 @@ def prepare_round(
             trading_days=weekdays,
             min_weekdays=int(min_weekdays),
         )
-        raw.append((start, grid))
-    grids = _share_grids(raw, ts, minutes, fast_market.weekday, close_)
-    sessions = np.ascontiguousarray(raw[0][1].day_ids)
+        if shared is None:
+            shared = {name: getattr(grid, name) for name in SHARED_GRID_FIELDS}
+            shared["ts"] = ts
+            shared["minute"] = minutes
+            shared["weekday"] = fast_market.weekday
+            shared["close"] = close_
+            sessions = np.ascontiguousarray(grid.day_ids)
+        grid = replace(grid, **shared)
+        grids[start] = grid
     tick = instrument.tick_in_stored_units
     region_market = RegionMarket(
         price_scale=instrument.price_scale,

@@ -313,6 +313,21 @@ def test_lines_sorted_by_median_fr_with_deterministic_tie():
     )
 
 
+def test_leader_is_always_first_member():
+    batches = [
+        batch_of(region(8.0, (0,)), region(7.0, (1,)), region(6.0, (2,))),
+        batch_of(
+            region(8.0, (0,), mask=6),
+            region(7.0, (2,), mask=22),
+            region(6.0, (4,), mask=6),
+            region(5.0, (10,), mask=18, end=600),
+        ),
+    ]
+    for batch in batches:
+        for line in build(batch):
+            assert line.leader == line.members[0]
+
+
 def test_shuffled_rows_give_same_lines():
     batch = batch_of(
         region(8.0, (0,), mask=6),

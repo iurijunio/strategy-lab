@@ -120,11 +120,11 @@ def _read_table(connection, path, columns, order_by):
     return raw
 
 
-def _plain_array(path, raw, name, allow_null=False):
+def _plain_array(path, raw, name):
     data = raw[name]
     if np.ma.isMaskedArray(data):
         mask = np.ma.getmaskarray(data)
-        if np.any(mask) and not allow_null:
+        if np.any(mask):
             raise _corrupted(path, f"has null values in '{name}'")
         return np.asarray(data.filled(None)), mask
     return np.asarray(data), np.zeros(data.shape, dtype=np.bool_)
@@ -250,6 +250,8 @@ def _read_lines(connection, path, round_key, region_count):
             cursor += 1
         if member_count != len(members) or not members:
             raise _corrupted(path, "has a wrong member count")
+        if leader != members[0]:
+            raise _corrupted(path, "has a leader outside its line")
         lines.append(
             Line(
                 leader=leader,

@@ -1,9 +1,5 @@
 from strategy_lab.errors import SlabError
-
-
-def _parse_time(text: str) -> int:
-    hours, minutes = text.split(":")
-    return int(hours) * 60 + int(minutes)
+from strategy_lab.mining.time_value import minutes_value
 
 
 def _format_time(minutes: int) -> str:
@@ -34,8 +30,8 @@ def window_starts(
     file: str | None = None,
     field: str | None = None,
 ) -> list[str]:
-    first = _parse_time(first_entry_time)
-    last = _parse_time(last_entry_time)
+    first = minutes_value(first_entry_time)
+    last = minutes_value(last_entry_time)
     step = int(step_minutes)
     label = field if field is not None else "last_entry_time"
     if last - first < step:

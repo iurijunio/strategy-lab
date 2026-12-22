@@ -1,8 +1,12 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 
+import strategy_lab.strategies as strategy_registry
 from strategy_lab.config.models import DeviceConfig
+from trading_core.contracts.params import ParamSpec
+from trading_core.contracts.strategy import Strategy
 
 USER_FILE = "configs/device.json"
 FACTORY_FILE = "configs/defaults/device.json"
@@ -163,6 +167,10 @@ def test_unknown_field_keeps_config_unknown_field(project, run, write_user):
     assert payload["code"] == "config_unknown_field"
     assert payload["field"] == "threads"
     assert payload["file"] == USER_FILE
+    assert payload["hint"] == (
+        "Allowed fields: max_parallel_jobs, max_memory_mb, data_path, "
+        "cores, signal_cache_mb."
+    )
     assert not (project / USER_FILE).exists()
     code, out, err = run(["config", "reset", "device", "threads"], project)
     assert code == 1 and out == ""
@@ -175,6 +183,66 @@ def test_unknown_field_keeps_config_unknown_field(project, run, write_user):
     payload = json.loads(err)
     assert payload["code"] == "config_unknown_field"
     assert payload["field"] == "threads"
+
+
+def install_reserved_strategy(monkeypatch):
+    strategy = Strategy(
+        name="reserved_probe",
+        label="Reserved probe",
+        params=(
+            ParamSpec(
+                name="target",
+                label="Target",
+                kind="signal",
+                type="int",
+                min=1,
+                max=None,
+                default=1,
+                step=1,
+                step_mode="fixed",
+            ),
+        ),
+        warmup=lambda values: 0,
+        signal=lambda *args: None,
+    )
+
+    class Info:
+        name = "reserved_probe"
+
+    monkeypatch.setattr(
+        strategy_registry.pkgutil,
+        "iter_modules",
+        lambda path: [Info()],
+    )
+    monkeypatch.setattr(
+        strategy_registry.importlib,
+        "import_module",
+        lambda name: SimpleNamespace(strategy=strategy),
+    )
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["config", "show", "strategies/reserved_probe"],
+        ["config", "schema", "strategies/reserved_probe"],
+        ["config", "reset", "strategies/reserved_probe"],
+        ["config", "set", "strategies/reserved_probe", "exit_modes", '["reverse"]'],
+    ],
+)
+def test_config_commands_answer_json_for_reserved_strategy(
+    project, run, monkeypatch, argv
+):
+    install_reserved_strategy(monkeypatch)
+    code, out, err = run(argv, project)
+    assert code == 1
+    assert out == ""
+    assert "Traceback" not in err
+    payload = json.loads(err)
+    assert payload["code"] == "strategy_invalid"
+    assert "reserved_probe" in payload["message"]
+    assert "target" in payload["message"]
+    assert payload["hint"]
 
 
 def test_reset_field_then_whole_config(project, run):

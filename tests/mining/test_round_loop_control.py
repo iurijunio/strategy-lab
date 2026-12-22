@@ -86,12 +86,12 @@ def test_only_repeats_end_round(tmp_path, monkeypatch):
         cores=1,
         on_batch=progress.append,
     )
-    assert search_round.MAX_REPEAT_BATCHES > 1
+    assert search_round.MAX_REPEAT_BATCHES == 10
     assert result.end_reason == END_ONLY_REPEATS
     assert result.tests == 1
-    assert guided.scheduler.asked == 1 + search_round.MAX_REPEAT_BATCHES
-    assert len(guided.scheduler.told) == guided.scheduler.asked
-    assert len(progress) == guided.scheduler.asked
+    assert guided.scheduler.asked == 11
+    assert len(guided.scheduler.told) == 11
+    assert len(progress) == 11
     assert all(len(item[0]) == 2 for item in guided.scheduler.told)
     assert len(calls) == 1
 

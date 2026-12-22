@@ -71,7 +71,7 @@ def process_batch(
             state.stop_reason = reason
             stopped = True
     state.batches += 1
-    if scheduler is not None:
+    if scheduler is not None and not stopped:
         scheduler.tell(row_scores, measures)
     chunk = combine_chunks(chunks)
     if chunk is not None and chunk.size and on_good_regions is not None:

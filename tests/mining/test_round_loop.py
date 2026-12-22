@@ -8,10 +8,12 @@ import numpy as np
 from strategy_lab.mining import search_round
 from strategy_lab.mining.cells import CellLayout
 from strategy_lab.mining.evaluation import TestResult
+from strategy_lab.mining.guided import build_guided as real_build_guided
 from strategy_lab.mining.round_result import (
     END_EVERY_COMBINATION,
     END_LIMIT,
     END_NO_NEW_FIND,
+    END_STOPPED_BY_CALLER,
 )
 
 from round_support import make_prepared, score_of, search_with
@@ -147,7 +149,7 @@ def test_exhaustive_all_combinations_fixed_order_without_pyribs(tmp_path, monkey
     assert result.batches == 5
     assert len(progress) == 5
     assert progress[-1].tests == 24
-    assert result.occupied_cells == 0
+    assert result.occupied_cells == 16
     assert result.total_cells == 16
 
 
@@ -211,10 +213,11 @@ def test_limit_in_middle_of_batch_drops_rest(tmp_path, monkeypatch):
     )
     calls = []
     progress = []
+    guided = ordered_guided(prepared, search)
     monkeypatch.setattr(
         search_round,
         "build_guided",
-        lambda *args, **kwargs: ordered_guided(prepared, search),
+        lambda *args, **kwargs: guided,
     )
     monkeypatch.setattr(search_round, "evaluate_test", make_fake(calls))
     result = search_round.run_round(
@@ -228,6 +231,8 @@ def test_limit_in_middle_of_batch_drops_rest(tmp_path, monkeypatch):
     assert result.discarded_tests == 10
     assert result.best_score == max(score_of(item) for item in calls[:10])
     assert len(calls) == 16
+    assert len(guided.scheduler.told) == 1
+    assert result.occupied_cells == 8
     assert progress[-1].tests == 10
     assert result.tests_without_new == 10
 
@@ -241,10 +246,11 @@ def test_early_stop_without_new_find_drops_rest(tmp_path, monkeypatch):
         batch_size=8,
     )
     calls = []
+    guided = ordered_guided(prepared, search)
     monkeypatch.setattr(
         search_round,
         "build_guided",
-        lambda *args, **kwargs: ordered_guided(prepared, search),
+        lambda *args, **kwargs: guided,
     )
     monkeypatch.setattr(search_round, "evaluate_test", make_fake(calls))
     result = search_round.run_round(prepared, search, cores=1)
@@ -255,13 +261,142 @@ def test_early_stop_without_new_find_drops_rest(tmp_path, monkeypatch):
     assert result.last_find_test is None
     assert result.best_score == max(score_of(item) for item in calls[:3])
     assert len(calls) == 8
+    assert len(guided.scheduler.told) == 0
+    assert result.occupied_cells == 3
+
+
+def comparable_result(result):
+    return (
+        result.round_key,
+        result.end_reason,
+        result.tests,
+        result.discarded_tests,
+        result.best_score,
+        result.sharpe_count,
+        result.sharpe_mean,
+        result.sharpe_variance,
+        result.sharpe_best,
+        result.regions_evaluated,
+        result.tests_with_good_region,
+        result.good_region_count,
+        result.last_find_test,
+        result.find_count,
+        result.tests_without_new,
+        result.new_find_state.last_find_test,
+        result.new_find_state.tests_without_new,
+        result.new_find_state.last_test_number,
+        result.new_find_state.finds.size,
+        result.occupied_cells,
+        result.total_cells,
+        result.batches,
+    )
+
+
+def test_middle_batch_stops_one_and_four_threads_equal(tmp_path, monkeypatch):
+    cases = (
+        (
+            {"max_tests_per_round": 10, "max_tests_without_new": 0},
+            END_LIMIT,
+            10,
+            8,
+            1,
+        ),
+        (
+            {"max_tests_per_round": 100, "max_tests_without_new": 3},
+            END_NO_NEW_FIND,
+            3,
+            3,
+            0,
+        ),
+    )
+    for changes, reason, tests, occupied, told in cases:
+        outcomes = []
+        for cores in (1, 4):
+            prepared = make_prepared()
+            search = search_with(tmp_path, batch_size=8, **changes)
+            guided = ordered_guided(prepared, search)
+            lock = threading.Lock()
+            calls = []
+            monkeypatch.setattr(
+                search_round,
+                "build_guided",
+                lambda *args, _guided=guided, **kwargs: _guided,
+            )
+            monkeypatch.setattr(
+                search_round,
+                "evaluate_test",
+                make_fake(calls, lock=lock),
+            )
+            result = search_round.run_round(prepared, search, cores=cores)
+            assert result.end_reason == reason
+            assert result.tests == tests
+            assert result.occupied_cells == occupied
+            assert len(guided.scheduler.told) == told
+            outcomes.append(comparable_result(result))
+        assert outcomes[0] == outcomes[1]
+
+
+def test_guided_test_ending_between_batches_occupied_matches_archive(
+    tmp_path, monkeypatch
+):
+    prepared = make_prepared()
+    search = search_with(
+        tmp_path,
+        max_tests_per_round=10,
+        max_tests_without_new=0,
+        batch_size=4,
+    )
+    captured = {}
+
+    def capture_build(prepared_arg, search_arg, **kwargs):
+        guided = real_build_guided(prepared_arg, search_arg, **kwargs)
+        captured["archive"] = guided.archive
+        return guided
+
+    calls = []
+    monkeypatch.setattr(search_round, "build_guided", capture_build)
+    monkeypatch.setattr(search_round, "evaluate_test", make_fake(calls))
+    progress = []
+
+    def on_batch(item):
+        progress.append(item)
+        return len(progress) == 1
+
+    result = search_round.run_round(
+        prepared,
+        search,
+        cores=1,
+        on_batch=on_batch,
+    )
+    assert result.end_reason == END_STOPPED_BY_CALLER
+    assert result.tests == len(calls)
+    assert result.occupied_cells == len(captured["archive"])
+    assert len(captured["archive"]) > 0
+
+
+def test_no_new_find_wins_over_limit_on_same_test(tmp_path, monkeypatch):
+    prepared = make_prepared()
+    search = search_with(
+        tmp_path,
+        max_tests_per_round=3,
+        max_tests_without_new=3,
+        batch_size=8,
+    )
+    guided = ordered_guided(prepared, search)
+    calls = []
+    monkeypatch.setattr(search_round, "build_guided", lambda *args, **kwargs: guided)
+    monkeypatch.setattr(search_round, "evaluate_test", make_fake(calls))
+    result = search_round.run_round(prepared, search, cores=1)
+    assert result.tests == 3
+    assert result.tests_without_new == 3
+    assert result.end_reason == END_NO_NEW_FIND
 
 
 def test_repeated_combinations_are_skipped_and_told_known_score(tmp_path, monkeypatch):
     prepared = make_prepared()
     search = search_with(
         tmp_path,
-        max_tests_per_round=4,
+        max_tests_per_round=10,
         max_tests_without_new=0,
         batch_size=4,
     )
@@ -272,10 +407,16 @@ def test_repeated_combinations_are_skipped_and_told_known_score(tmp_path, monkey
     scheduler = ScriptedScheduler(prepared, [[a, a, b, a], [b, c, c, d]])
     guided = guided_for(prepared, search, scheduler)
     calls = []
+    progress = []
     monkeypatch.setattr(search_round, "build_guided", lambda *args, **kwargs: guided)
     monkeypatch.setattr(search_round, "evaluate_test", make_fake(calls))
-    result = search_round.run_round(prepared, search, cores=1)
-    assert result.end_reason == END_LIMIT
+    result = search_round.run_round(
+        prepared,
+        search,
+        cores=1,
+        on_batch=lambda item: (progress.append(item), len(progress) == 2)[1],
+    )
+    assert result.end_reason == END_STOPPED_BY_CALLER
     assert result.tests == 4
     assert result.batches == 2
     assert calls == [a, b, c, d]

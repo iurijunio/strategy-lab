@@ -1,6 +1,11 @@
 import math
 from numbers import Real
 
+STOP_GENE = "stop"
+TARGET_GENE = "target"
+WINDOW_START_GENE = "window_start"
+RESERVED_GENE_NAMES = (STOP_GENE, TARGET_GENE, WINDOW_START_GENE)
+
 
 def decode_position(value, count):
     if type(count) is not int or count < 1:

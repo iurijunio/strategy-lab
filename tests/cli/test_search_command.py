@@ -1,11 +1,15 @@
 import json
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+import strategy_lab.strategies as strategy_registry
 from strategy_lab.cli.main import main
 from strategy_lab.config.paths import project_root
+from trading_core.contracts.params import ParamSpec
+from trading_core.contracts.strategy import Strategy
 
 
 def project_copy(tmp_path):
@@ -64,6 +68,58 @@ def test_search_plan_unknown_strategy_is_json_error(tmp_path, run):
     payload = json.loads(err)
     assert payload["code"] == "strategy_not_found"
     assert payload["message"] and payload["hint"]
+
+
+def install_reserved_strategy(monkeypatch, reserved):
+    strategy = Strategy(
+        name="reserved_probe",
+        label="Reserved probe",
+        params=(
+            ParamSpec(
+                name=reserved,
+                label="Reserved",
+                kind="signal",
+                type="int",
+                min=1,
+                max=None,
+                default=1,
+                step=1,
+                step_mode="fixed",
+            ),
+        ),
+        warmup=lambda values: 0,
+        signal=lambda *args: None,
+    )
+
+    class Info:
+        name = "reserved_probe"
+
+    monkeypatch.setattr(
+        strategy_registry.pkgutil,
+        "iter_modules",
+        lambda path: [Info()],
+    )
+    monkeypatch.setattr(
+        strategy_registry.importlib,
+        "import_module",
+        lambda name: SimpleNamespace(strategy=strategy),
+    )
+
+
+def test_search_plan_reserved_strategy_parameter_is_json_error(
+    tmp_path, run, monkeypatch
+):
+    root = project_copy(tmp_path)
+    install_reserved_strategy(monkeypatch, "stop")
+    code, out, err = run(["search", "plan", "reserved_probe", "win"], root)
+    assert code == 1
+    assert out == ""
+    assert "Traceback" not in err
+    payload = json.loads(err)
+    assert payload["code"] == "strategy_invalid"
+    assert "reserved_probe" in payload["message"]
+    assert "stop" in payload["message"]
+    assert payload["hint"]
 
 
 def test_search_plan_config_error_has_file_and_field(tmp_path, run):

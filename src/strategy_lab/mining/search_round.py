@@ -136,7 +136,7 @@ def run_round(
             _guided_loop(state, guided, pool, on_good_regions, on_batch)
         if state.stop_reason is None:
             state.stop_reason = END_EVERY_COMBINATION
-        occupied = len(guided.archive) if guided is not None else 0
+        occupied = len(state.cells)
         new_state = tracker.snapshot()
         mean, variance, best_sharpe = state.sharpe_snapshot()
         return RoundResult(

@@ -11,7 +11,7 @@ Run every command from the project folder with `uv run`, for example `uv run sla
 A failure always has `code`, `message` and `hint`. It also has `file`, `field` and `line` when they apply:
 
 ```json
-{"code": "config_unknown_field", "message": "Unknown field 'cores' in 'configs/device.json'.", "hint": "Allowed fields: max_parallel_jobs, max_memory_mb, data_path.", "file": "configs/device.json", "field": "cores"}
+{"code": "config_unknown_field", "message": "Unknown field 'threads' in 'configs/device.json'.", "hint": "Allowed fields: max_parallel_jobs, max_memory_mb, data_path, cores, signal_cache_mb.", "file": "configs/device.json", "field": "threads"}
 ```
 
 Decide by `code`, which is stable. The text of `message` and `hint` may change.
@@ -98,6 +98,7 @@ A configuration problem returns `config_invalid_value` with the `file`, `field` 
 | `config_invalid_value` | wrong type or out of range | run `slab config schema <name>` for the accepted values |
 | `instrument_not_found` | no factory or user sheet exists for that instrument | run `slab config list`; create `configs/instruments/<name>.json` with every field |
 | `strategy_not_found` | no strategy module or factory configuration exists for that strategy | check the strategy name and that its module exists in `trading_core.strategies` |
+| `strategy_invalid` | the strategy declares a parameter with a name reserved for search genes | rename the parameter so it does not use `stop`, `target` or `window_start` |
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |
 | `wal_unavailable` | the data folder does not support safe concurrent writing | move `data_path` to a local disk; on Android, to the Linux home |
 | `data_path_unusable` | the data folder cannot be created or written, or a stored candle folder is a link | fix the permission, change `data_path`, or remove the link and import again |

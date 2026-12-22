@@ -5,7 +5,9 @@ from typing import ClassVar
 
 import numpy as np
 
+from strategy_lab.mining.genes import STOP_GENE, TARGET_GENE, WINDOW_START_GENE
 from strategy_lab.mining.prepared import PreparedRound
+from strategy_lab.mining.time_value import minutes_value
 from trading_core.engine.fast import (
     FastTrades,
     build_plan,
@@ -49,13 +51,6 @@ class TestResult:
     best: BestRegion | None
 
 
-def _parse_minutes(value):
-    if isinstance(value, str):
-        hours, minutes = value.split(":")
-        return int(hours) * 60 + int(minutes)
-    return int(value)
-
-
 def _resolve_genes(round_item, positions):
     try:
         items = tuple(positions)
@@ -78,16 +73,16 @@ def _resolve_genes(round_item, positions):
 def _rules_for(prepared, choices, start, signal_set):
     stop_type = prepared.round_item.stop_type
     if stop_type == "points":
-        stop_points = choices["stop"]
+        stop_points = choices[STOP_GENE]
         stop_percent = None
     elif stop_type == "percent":
         stop_points = None
-        stop_percent = float(choices["stop"])
+        stop_percent = float(choices[STOP_GENE])
     else:
         raise ValueError("unknown stop type")
     if prepared.round_item.target_type != "stop_multiple":
         raise ValueError("unknown target type")
-    target_multiple = float(choices["target"])
+    target_multiple = float(choices[TARGET_GENE])
     count = int(signal_set.entry_long.size + signal_set.entry_short.size)
     return Rules(
         direction=prepared.round_item.direction,
@@ -107,7 +102,7 @@ def _rules_for(prepared, choices, start, signal_set):
 
 def evaluate_test(prepared: PreparedRound, positions):
     choices = _resolve_genes(prepared.round_item, positions)
-    start = _parse_minutes(choices["window_start"])
+    start = minutes_value(choices[WINDOW_START_GENE])
     if start not in prepared.grids:
         raise ValueError("window start is not prepared")
     values = {param.name: choices[param.name] for param in prepared.strategy.params}

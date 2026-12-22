@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from math import prod
 
+from strategy_lab.mining.genes import STOP_GENE, TARGET_GENE, WINDOW_START_GENE
+
 
 def _check_main_parameters(param_names, main_parameters):
     if main_parameters is None:
@@ -46,11 +48,11 @@ class CellLayout:
             count = len(gene.values)
             if count < 1:
                 raise ValueError(f"gene '{gene.name}' has no values")
-            if gene.name == "window_start":
+            if gene.name == WINDOW_START_GENE:
                 cells = count
-            elif gene.name == "stop":
+            elif gene.name == STOP_GENE:
                 cells = min(search.stop_bins, count)
-            elif gene.name == "target":
+            elif gene.name == TARGET_GENE:
                 cells = min(search.target_bins, count)
             elif gene.name in params:
                 split = main is None or gene.name in main

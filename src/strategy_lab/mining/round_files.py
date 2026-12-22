@@ -5,6 +5,8 @@ from urllib.parse import quote
 
 import numpy as np
 
+from strategy_lab.mining.genes import WINDOW_START_GENE
+from strategy_lab.mining.time_value import minutes_value
 from strategy_lab.platform.links import is_link
 
 FORMAT_VERSION = 1
@@ -62,7 +64,7 @@ FIXED_REGION_COLUMNS = fixed_region_columns()
 
 
 def gene_sql_type(gene):
-    if gene.name == "window_start":
+    if gene.name == WINDOW_START_GENE:
         return INTEGER_SQL
     if all(type(value) is int for value in gene.values):
         return INTEGER_SQL
@@ -111,13 +113,6 @@ def round_metadata(round_key, kind):
 
 def sql_identifier(name):
     return '"' + str(name).replace('"', '""') + '"'
-
-
-def minutes_value(value):
-    if isinstance(value, str):
-        hours, minutes = value.split(":")
-        return int(hours) * 60 + int(minutes)
-    return int(value)
 
 
 def quote_columns(columns):

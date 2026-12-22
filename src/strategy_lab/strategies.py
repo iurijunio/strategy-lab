@@ -4,6 +4,7 @@ import re
 
 import trading_core.strategies as strategies_package
 from strategy_lab.errors import SlabError
+from strategy_lab.mining.genes import RESERVED_GENE_NAMES
 from trading_core.contracts.strategy import Strategy
 
 _NAME = re.compile(r"[a-z0-9_]+")
@@ -27,5 +28,16 @@ def get_strategy(name: str) -> Strategy:
         module = importlib.import_module(f"trading_core.strategies.{module_info.name}")
         candidate = getattr(module, "strategy", None)
         if isinstance(candidate, Strategy) and candidate.name == name:
+            for param in candidate.params:
+                if param.name in RESERVED_GENE_NAMES:
+                    raise SlabError(
+                        "strategy_invalid",
+                        f"Strategy '{candidate.name}' uses reserved parameter "
+                        f"name '{param.name}'.",
+                        f"Rename parameter '{param.name}'; "
+                        f"{', '.join(RESERVED_GENE_NAMES)} are reserved for "
+                        "search genes.",
+                        field=param.name,
+                    )
             return candidate
     raise strategy_not_found(name)

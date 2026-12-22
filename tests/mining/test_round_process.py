@@ -227,7 +227,7 @@ def test_real_stats_match_direct_and_stopped_good_rows_are_prefix(
     assert stopped.tests == 5
     assert stopped.good_region_count == sum(len(row["genes"]) for row in prefix_rows)
     assert stopped.tests_with_good_region == len(prefix_rows)
-    assert scheduled == [8]
+    assert scheduled == []
     assert stopped_chunk is not None
     assert np.array_equal(
         stopped_chunk.genes,
