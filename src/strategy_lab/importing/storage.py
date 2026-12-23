@@ -2,8 +2,8 @@ from pathlib import Path
 
 from strategy_lab.errors import SlabError
 from strategy_lab.platform.links import is_link
-from strategy_lab.storage.candle_reader import CANDLE_FORMAT_VERSION
-from strategy_lab.storage.catalog import CatalogEntry
+from strategy_lab.storage.candles.reader import CANDLE_FORMAT_VERSION
+from strategy_lab.storage.candles.catalog import CatalogEntry
 from trading_core.candles.errors import CandleFileError
 from trading_core.candles.model import Candles
 from trading_core.candles.signature import signature

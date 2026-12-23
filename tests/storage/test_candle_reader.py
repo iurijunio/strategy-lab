@@ -5,13 +5,13 @@ import numpy as np
 import pytest
 
 from strategy_lab.errors import SlabError
-from strategy_lab.storage.candle_reader import (
+from strategy_lab.storage.candles.reader import (
     CANDLE_FORMAT_VERSION,
     holdout_cut_for,
     read_all_candles_without_cut,
     read_candles_before,
 )
-from strategy_lab.storage.catalog import CatalogEntry, list_entries, replace_months
+from strategy_lab.storage.candles.catalog import CatalogEntry, list_entries, replace_months
 from trading_core.candles.model import Candles, empty_candles
 from trading_core.candles.signature import signature
 from trading_core.candles.stored import write_stored

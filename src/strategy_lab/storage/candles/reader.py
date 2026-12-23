@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from strategy_lab.errors import SlabError
-from strategy_lab.storage.catalog import CatalogEntry, list_entries
+from strategy_lab.storage.candles.catalog import CatalogEntry, list_entries
 from trading_core.candles._arrays import to_micros
 from trading_core.candles.cut import before, holdout_cut
 from trading_core.candles.errors import CandleFileError

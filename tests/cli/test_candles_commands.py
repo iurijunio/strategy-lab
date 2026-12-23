@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 
 from strategy_lab.errors import SlabError
-from strategy_lab.storage import candles as storage_candles
-from strategy_lab.storage.candle_reader import read_all_candles_without_cut
-from strategy_lab.storage.catalog import list_entries
+from strategy_lab.storage.candles import maintenance as storage_candles
+from strategy_lab.storage.candles.catalog import list_entries
+from strategy_lab.storage.candles.reader import read_all_candles_without_cut
 from trading_core.candles.signature import signature
 
 

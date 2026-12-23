@@ -5,11 +5,11 @@ from pathlib import Path
 from strategy_lab.errors import SlabError
 from strategy_lab.platform.file_lock import file_lock
 from strategy_lab.platform.links import is_link
-from strategy_lab.storage.candle_reader import (
+from strategy_lab.storage.candles.reader import (
     NOT_FOUND_HINT,
     read_all_candles_without_cut,
 )
-from strategy_lab.storage.catalog import (
+from strategy_lab.storage.candles.catalog import (
     CatalogEntry,
     delete_instrument,
     list_entries,

@@ -14,13 +14,13 @@ from strategy_lab.platform.data_path import (
     prepare_data_path,
     resolve_data_path,
 )
-from strategy_lab.storage.candle_reader import holdout_cut_for
-from strategy_lab.storage.candles import (
+from strategy_lab.storage.candles.reader import holdout_cut_for
+from strategy_lab.storage.candles.maintenance import (
     delete_candles,
     stored_entries,
     verify_candles,
 )
-from strategy_lab.storage.catalog import CatalogEntry
+from strategy_lab.storage.candles.catalog import CatalogEntry
 
 
 def run_candles(args: Namespace, root: Path) -> dict[str, Any]:

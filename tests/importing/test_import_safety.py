@@ -11,8 +11,8 @@ import strategy_lab.importing.importer as importer_module
 import strategy_lab.importing.source as source_module
 from strategy_lab.errors import SlabError
 from strategy_lab.importing import import_candles
-from strategy_lab.storage.candle_reader import read_all_candles_without_cut
-from strategy_lab.storage.catalog import list_entries
+from strategy_lab.storage.candles.reader import read_all_candles_without_cut
+from strategy_lab.storage.candles.catalog import list_entries
 
 HOLDER = (
     "import sys, time\n"

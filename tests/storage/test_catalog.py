@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from strategy_lab.storage import database
-from strategy_lab.storage.catalog import (
+from strategy_lab.storage.candles.catalog import (
     CatalogEntry,
     delete_instrument,
     list_entries,

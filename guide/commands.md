@@ -100,7 +100,7 @@ A configuration problem returns `config_invalid_value` with the `file`, `field` 
 | `strategy_not_found` | no strategy module or factory configuration exists for that strategy | check the strategy name and that its module exists in `trading_core.strategies` |
 | `strategy_invalid` | the strategy declares a parameter with a name reserved for search genes | rename the parameter so it does not use `stop`, `target` or `window_start` |
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |
-| `wal_unavailable` | the data folder does not support safe concurrent writing | move `data_path` to a local disk; on Android, to the Linux home |
+| `wal_unavailable` | the data folder does not support safe concurrent writing, or the database stayed locked for too long | move `data_path` to a local disk; on Android, to the Linux home; close other programs using the database |
 | `data_path_unusable` | the data folder cannot be created or written, or a stored candle folder is a link | fix the permission, change `data_path`, or remove the link and import again |
 | `import_running` | another import is running on this device | wait for it to finish and run the command again |
 | `device_clock_behind` | the device date is on or before the last stored candle day | fix the device date and time, or, if the candles were imported with a wrong clock, delete them and import again |
@@ -112,6 +112,8 @@ A configuration problem returns `config_invalid_value` with the `file`, `field` 
 | `candles_corrupted` | a stored candle file is missing, unreadable or differs from the catalog | delete the stored candle files and import the candles again |
 | `holdout_unavailable` | stored history does not reach before the holdout cut | import older candles or use fewer holdout months |
 | `schema_unsupported` | the database was created by a newer version of the program | use the newer version of the program and do not delete the database |
+| `schema_invalid` | the database file is damaged, has a negative version or misses a table of its version | restore the database from a backup, or move the damaged file aside and import the candles again |
+| `task_not_found` | no task exists with that id | list the jobs and use an existing task id |
 | `round_file_not_found` | a stored round file is missing | run the round again to store its files |
 | `round_file_corrupted` | a stored round file is truncated, foreign or has the wrong layout | delete the round files and run the round again |
 | `round_format_unsupported` | the stored round uses another format version | use the program version that wrote the round |

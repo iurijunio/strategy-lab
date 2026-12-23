@@ -13,8 +13,8 @@ from strategy_lab.importing.storage import (
     write_month,
 )
 from strategy_lab.platform.file_lock import file_lock
-from strategy_lab.storage.candle_reader import read_all_candles_without_cut
-from strategy_lab.storage.catalog import CatalogEntry, list_entries, replace_months
+from strategy_lab.storage.candles.reader import read_all_candles_without_cut
+from strategy_lab.storage.candles.catalog import CatalogEntry, list_entries, replace_months
 from trading_core.candles._arrays import to_micros
 from trading_core.candles.model import FIELDS, Candles, empty_candles
 from trading_core.candles.signature import signature

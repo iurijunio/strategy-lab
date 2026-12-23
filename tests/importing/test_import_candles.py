@@ -1,11 +1,11 @@
 from datetime import datetime, timezone
 
 from strategy_lab.importing import import_candles
-from strategy_lab.storage.candle_reader import (
+from strategy_lab.storage.candles.reader import (
     CANDLE_FORMAT_VERSION,
     read_all_candles_without_cut,
 )
-from strategy_lab.storage.catalog import list_entries
+from strategy_lab.storage.candles.catalog import list_entries
 from trading_core.candles.signature import signature
 
 

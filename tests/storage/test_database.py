@@ -1,4 +1,5 @@
 import sqlite3
+import time
 
 import pytest
 
@@ -54,7 +55,7 @@ def test_connection_closed_on_body_failure(tmp_path):
 def test_connection_closed_on_wal_failure(tmp_path, monkeypatch):
     folder = tmp_path / "data"
     folder.mkdir()
-    monkeypatch.setattr(database, "_enable_wal", lambda connection: "delete")
+    monkeypatch.setattr(database, "_enable_wal", lambda connection, deadline: "delete")
     with pytest.raises(SlabError) as exc_info:
         with database.open_database(folder):
             pass
@@ -63,7 +64,7 @@ def test_connection_closed_on_wal_failure(tmp_path, monkeypatch):
 
 
 def test_wal_failure_names_mode(tmp_path, monkeypatch):
-    monkeypatch.setattr(database, "_enable_wal", lambda connection: "delete")
+    monkeypatch.setattr(database, "_enable_wal", lambda connection, deadline: "delete")
     with pytest.raises(SlabError) as exc_info:
         with database.open_database(tmp_path):
             pass
@@ -105,6 +106,28 @@ def test_existing_empty_database_gets_schema(tmp_path):
     with database.open_database(tmp_path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         assert version == database.SCHEMA_VERSION
+
+
+def test_open_restores_full_busy_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "BUSY_TIMEOUT_MS", 1234)
+    with database.open_database(tmp_path) as connection:
+        timeout = connection.execute("PRAGMA busy_timeout").fetchone()[0]
+    assert timeout == 1234
+
+
+def test_non_locked_operational_error_is_not_retried(tmp_path, monkeypatch):
+    def fail(connection):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(database, "_validated_version", fail)
+    monkeypatch.setattr(database, "BUSY_TIMEOUT_MS", 500)
+    started = time.monotonic()
+    with pytest.raises(SlabError) as exc_info:
+        with database.open_database(tmp_path):
+            pass
+    elapsed = time.monotonic() - started
+    assert exc_info.value.code == "schema_invalid"
+    assert elapsed < 0.4
 
 
 def test_write_transaction_commits(tmp_path):
