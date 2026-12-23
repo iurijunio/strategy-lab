@@ -1,5 +1,6 @@
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 from strategy_lab.storage.database import open_database, write_transaction
 from strategy_lab.storage.queue.models import Attempt
@@ -60,20 +61,52 @@ def list_attempts(data_path: Path) -> list[Attempt]:
     return [_row_to_attempt(row) for row in rows]
 
 
+def _delete_attempts_where(
+    data_path: Path, clauses: list[str], values: list[Any]
+) -> int:
+    query = "DELETE FROM attempts"
+    if clauses:
+        query += " WHERE " + " AND ".join(clauses)
+    with open_database(data_path) as connection:
+        with write_transaction(connection) as transaction:
+            cursor = transaction.execute(query, values)
+            return cursor.rowcount
+
+
 def delete_attempts(
     data_path: Path,
     *,
     attempt_id: int | None = None,
 ) -> int:
-    with open_database(data_path) as connection:
-        with write_transaction(connection) as transaction:
-            if attempt_id is None:
-                cursor = transaction.execute("DELETE FROM attempts")
-            else:
-                cursor = transaction.execute(
-                    "DELETE FROM attempts WHERE id = ?", (attempt_id,)
-                )
-            return cursor.rowcount
+    clauses: list[str] = []
+    values: list[Any] = []
+    if attempt_id is not None:
+        clauses.append("id = ?")
+        values.append(attempt_id)
+    return _delete_attempts_where(data_path, clauses, values)
+
+
+def delete_attempts_selected(
+    data_path: Path,
+    *,
+    attempt_id: int | None = None,
+    strategy: str | None = None,
+    instrument: str | None = None,
+) -> int:
+    clauses = []
+    values: list[Any] = []
+    if attempt_id is not None:
+        clauses.append("id = ?")
+        values.append(attempt_id)
+    if strategy is not None:
+        clauses.append("strategy = ?")
+        values.append(strategy)
+    if instrument is not None:
+        clauses.append("instrument = ?")
+        values.append(instrument)
+    if not clauses:
+        raise ValueError("an attempt selection is required")
+    return _delete_attempts_where(data_path, clauses, values)
 
 
 def _row_to_attempt(row) -> Attempt:

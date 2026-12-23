@@ -33,6 +33,18 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab candles verify <instrument>` | rereads every stored file under the import lock and checks count and signature |
 | `slab candles delete <instrument>` | deletes the stored candles of one instrument from the project; the source never changes |
 | `slab search plan <strategy> <instrument>` | shows search rounds, their options and combination counts without running |
+| `slab search start <strategy> <instrument>` | checks strategy, instrument, configuration and plan, then queues a search task |
+| `slab search results <task>` | shows the final list in pages; `--text` prints a table |
+| `slab search export <task> <file>` | writes the final list as CSV, one round or all |
+| `slab jobs list` | lists tasks in queue order with rounds and progress; `--text` prints a table |
+| `slab jobs show <task>` | shows one task, its rounds and progress; `--text` prints a table |
+| `slab jobs pause <task>` | pauses a queued task or asks a running task to pause |
+| `slab jobs resume <task>` | resumes a paused or failed task from its last finished round |
+| `slab jobs cancel <task>` | cancels a queued or paused task or asks a running task to cancel |
+| `slab jobs wait <task>` | waits until the task is done, failed, cancelled or paused |
+| `slab jobs delete <task>` | deletes a task, its pins and its result folder; attempts stay |
+| `slab attempts list` | lists attempt rows in pages with filters and totals |
+| `slab attempts delete` | deletes attempt rows by id or filter after `--yes` confirmation |
 | `slab worker` | runs queued tasks on this device, one worker per device, until the queue is empty |
 
 ## Config
@@ -102,9 +114,81 @@ A round fixes timeframe, direction, stop type, target type and exit mode. `remov
 
 A configuration problem returns `config_invalid_value` with the `file`, `field` and a hint. A missing instrument sheet returns `instrument_not_found`; a missing strategy returns `strategy_not_found`.
 
+## Search tasks
+
+`slab search start <strategy> <instrument>` checks the strategy, instrument, search and strategy configurations and builds the plan before storing anything. It writes only the queued task row: the configuration copy, code signature, pinned candles and plan come from the first worker start. A second request for the same pair is a new task id, starting from zero. The answer has the task id and says `slab worker` runs it.
+
+```json
+{"status": "ok", "id": 1, "strategy": "channel_breakout", "instrument": "win", "state": "queued", "total_rounds": 182, "run": "slab worker", "message": "Task queued; run 'slab worker' to execute it."}
+```
+
+`slab search results <task>` reads the rounded final lists from finished round files. It works as soon as one round is finished and says how many rounds are finished out of the total. The list is ordered by median FR descending, then round number, then line order inside the round, so pages never repeat or skip a line. Options: `--round <n>` filters one finished round, `--sweep` keeps only lines marked for the sweep, `--page <n>` (default 1), `--page-size <n>` (default 20). The default answer is JSON; `--text` prints a table sized to the terminal, with narrow terminals using key/value rows. Errors stay JSON on stderr with `--text`.
+
+Each line has `round`, `round_key`, `parameters`, `stop`, `target`, `window` (`start`, `end`, `close` as `HH:MM`), `weekdays`, `trades`, `net` (net profit), `drawdown`, `best_fr`, `median_fr`, `members`, `good_marker`, `to_scan` and `reason`.
+
+```json
+{"status": "ok", "task_id": 1, "strategy": "channel_breakout", "instrument": "win", "rounds_finished": 2, "rounds_total": 2, "round": null, "sweep_only": false, "total_lines": 1, "page": 1, "page_size": 20, "total_pages": 1, "lines": [{"round": 1, "round_key": "M1:long:points:stop_multiple:no_signal_exit", "parameters": {"channel_period": 5}, "stop": 100, "target": 2.0, "window": {"start": "09:00", "end": "10:30", "close": "10:30"}, "weekdays": ["mon", "tue", "wed", "thu", "fri"], "trades": 520, "net": 45.0, "drawdown": 10.0, "best_fr": 4.5, "median_fr": 4.5, "members": 1, "good_marker": false, "to_scan": false, "reason": "best_fr_below_seed_min"}]}
+```
+
+A missing, damaged or unsupported round file fails with `round_file_not_found`, `round_file_corrupted` or `round_format_unsupported`; the message and fields name the round number and key (`round` and `round_key` in the error JSON). A query or export that runs out of memory fails with `query_memory_limit`, naming the round when known. An unfinished `--round` fails with `round_not_finished`.
+
+`slab search export <task> <file>` writes the same lines, order and filters as `results` with `--round` and `--sweep`. It streams to a temporary file in the destination folder, syncs and replaces the destination. An existing file is refused with `export_file_exists`; `--replace` overwrites it. Write failures give `export_failed`. A destination inside `data_path` (also by `..`, a link or a junction, with any letter case) is refused with `export_failed`, with or without `--replace`. A directory destination and a missing parent folder are also refused with `export_failed`; the parent folder is never created. UTF-8, `\n` line endings, `.` decimal separator, full precision numbers. CSV columns: `round, round_key, median_fr, best_fr, parameters, stop, target, window_start, window_end, window_close, weekdays, trades, net, drawdown, members, good_marker, to_scan, reason`. `parameters` is compact JSON; `weekdays` uses `;`; booleans are `true`/`false`; a missing reason is empty. An export interrupted by a killed process may leave a hidden `.tmp` file in the destination folder; it is not cleaned automatically.
+
+```json
+{"status": "ok", "task_id": 1, "strategy": "channel_breakout", "instrument": "win", "file": "list.csv", "lines": 1, "round": null, "sweep_only": false, "replaced": false, "rounds_finished": 2, "rounds_total": 2}
+```
+
+## Jobs
+
+`slab jobs list` answers every task in id order with its rounds and progress; `slab jobs show <task>` adds the round rows. Both accept `--text` for a terminal table; errors stay JSON. A fresh project with no task answers an empty list without creating the database. Before every command, a task left `running` without a live worker is marked `failed` (`worker_crashed`, or `cancelled` when a cancel was pending); a live worker is not disturbed. A running round reports its stored progress (`current_round`, `current_tests`, `find_count`); a finished round is listed under `rounds`.
+
+```json
+{"tasks": [{"id": 1, "type": "search", "strategy": "channel_breakout", "instrument": "win", "state": "queued", "pending_request": null, "created_at": "2026-12-23T10:00:00+00:00", "started_at": null, "finished_at": null, "failure_code": null, "failure_message": null, "total_rounds": 182, "result_folder": null, "rounds_done": 0, "current_round": null, "current_tests": 0, "find_count": 0}]}
+```
+
+```json
+{"status": "ok", "id": 1, "type": "search", "strategy": "channel_breakout", "instrument": "win", "state": "done", "pending_request": null, "created_at": "2026-12-23T10:00:00+00:00", "started_at": "2026-12-23T10:00:01+00:00", "finished_at": "2026-12-23T10:05:00+00:00", "failure_code": null, "failure_message": null, "total_rounds": 1, "result_folder": "tasks/1", "rounds_done": 1, "current_round": null, "current_tests": 0, "find_count": 0, "rounds": [{"round_number": 1, "round_key": "M1:long:points:stop_multiple:no_signal_exit", "state": "done", "started_at": "2026-12-23T10:00:01+00:00", "finished_at": "2026-12-23T10:05:00+00:00", "tests": 6, "find_count": 0, "end_reason": "limit", "elapsed_seconds": 2.5, "summary": {"round_key": "M1:long:points:stop_multiple:no_signal_exit", "end_reason": "limit", "tests": 6, "discarded_tests": 0, "tests_with_good_region": 0, "good_region_count": 0, "stored_region_count": 0, "lines": 0, "lines_to_scan": 0, "elapsed_seconds": 2.5, "last_find_test": null, "find_count": 0, "regions_evaluated": 30, "tests_without_acceptable_region": 6, "sharpe_count": 0, "sharpe_mean": null, "sharpe_variance": null, "sharpe_best": null}}]}
+```
+
+`slab jobs pause <task>` pauses a `queued` task at once and records a pause request on a `running` task (`pending: true`). A `running` task that already has a cancel pending fails with `task_state_invalid` saying a cancel is pending; the cancel stays. `slab jobs cancel <task>` cancels `queued` and `paused` tasks at once and records a cancel request on a `running` task. If the state changes between read and write, the command retries on the new state. Other states fail with `task_state_invalid` and the current state in the message and `state` field. The answer is:
+
+```json
+{"status": "ok", "id": 1, "state": "running", "pending": true, "pending_request": "cancel"}
+```
+
+`slab jobs resume <task>` queues a paused or failed task, keeping finished rounds; it fails with `code_changed` when the code differs from the task's first start and with `task_state_invalid` otherwise. `slab jobs wait <task>` returns with the state `done`, `failed`, `cancelled` or `paused` and exit code 0. `--timeout` is a non-negative number of seconds; timeout and negative time fail with `wait_timeout` and `usage_error`. A queued task with no worker keeps waiting and writes one notice on stderr (`Task N is queued and no worker is running...`); a worker crash ends the wait as `failed`.
+
+```json
+{"status": "ok", "id": 1, "state": "done", "pending_request": null, "failure_code": null, "failure_message": null}
+```
+
+`slab jobs delete <task>` deletes the task row, its candle pins and its result folder and returns:
+
+```json
+{"status": "ok", "id": 1, "deleted": true, "folder_removed": true, "attempts_kept": true}
+```
+
+The refusal for a `running` task is part of the same SQL statement that deletes, so a worker starting the task cannot leave missing results; it fails with `task_state_invalid` and `state: "running"`. Only the folder `tasks/<task-id>` inside `data_path` is removed; `..`, absolute paths, other task ids and links are refused or unlinked without following them. The task id is recorded in the same transaction that deletes the row, in `pending_task_folders`, only when the task has `result_folder` set; a task that never started never records a folder to remove, so losing the database and deleting a new task 1 keeps an existing old `data/tasks/1`. The row is deleted before the folder; worker start and later deletes only try recorded ids and clear the record once the folder is gone. A crash or locked file leaves the folder and its record for a later sweep. Folders never recorded, plain files, and folders seen with a missing, empty, recreated or corrupt database are never removed. Attempt rows stay after task deletion.
+
+## Attempts
+
+`slab attempts list` pages attempt rows in id order with filters `--strategy`, `--instrument`, `--page` (default 1) and `--page-size` (default 20), plus matching `totals` across all pages (`tests`, `regions_evaluated`, `tests_without_acceptable_region`, `sharpe_count`). A fresh project answers an empty list without creating the database.
+
+```json
+{"attempts": [{"id": 1, "strategy": "channel_breakout", "instrument": "win", "attempt_date": "2026-12-23", "task_id": 1, "round_number": 1, "type": "search", "tests": 6, "regions_evaluated": 30, "tests_without_acceptable_region": 6, "sharpe_count": 0, "sharpe_mean": null, "sharpe_variance": null, "sharpe_best": null}], "total": 1, "total_pages": 1, "page": 1, "page_size": 20, "strategy": null, "instrument": null, "totals": {"tests": 6, "regions_evaluated": 30, "tests_without_acceptable_region": 6, "sharpe_count": 0}}
+```
+
+`slab attempts delete` needs `--id` or a filter (`--strategy`, `--instrument`); without any selection it fails with `usage_error`. Without `--yes` it deletes nothing and fails with `confirmation_required`, `count` and `effect` (later statistics underestimate how many attempts were made). With `--yes` it deletes the matching rows and answers:
+
+```json
+{"status": "ok", "deleted": 1, "effect": "Later statistics will underestimate how many attempts were made."}
+```
+
+A deleted attempt row never returns, including after resuming the task: finished rounds are not run again and the attempt is written only when a round finishes.
+
 ## Worker
 
-`slab worker` runs queued tasks in arrival order until the queue is empty and nothing is running. New tasks queued while it runs are taken too. It holds `worker.lock` inside `data_path`; a second worker on the same data folder is refused with `worker_running`. A short retry covers a brief holder. When it opens, it moves tasks left `running` by a dead worker to `failed` (`worker_crashed`), or to `cancelled` when a cancel was pending, and removes round temporary files.
+`slab worker` runs queued tasks in arrival order until the queue is empty and nothing is running. New tasks queued while it runs are taken too. It holds `worker.lock` inside `data_path`; a second worker on the same data folder is refused with `worker_running`. A short retry covers a brief holder. When it opens, it moves tasks left `running` by a dead worker to `failed` (`worker_crashed`), or to `cancelled` when a cancel was pending, removes recorded pending task folders and round temporary files, and removes `slab-duckdb-*` folders directly inside the system temp folder whose last change is over 7 days old (links are never followed and failures are ignored).
 
 - Only when stderr is a terminal, it draws one block updated in place: task, strategy, instrument, state, result folder and size, memory used against `max_memory_mb`, current and total rounds, elapsed time and estimate, tests against the ceiling, new finds with the minimum FR, last rounds and warnings. Elapsed and estimate sum finished round times, so a pause does not count; without a finished round the estimate says `not available yet`.
 - The answer on stdout is JSON. Warnings from failed imports appear there and on the screen. Without stored candles, the failed import fails the task.
@@ -155,5 +239,11 @@ A configuration problem returns `config_invalid_value` with the `file`, `field` 
 | `worker_interrupted` | the worker was stopped by Ctrl+C | start the worker again and resume the failed task |
 | `code_changed` | the code signature differs from the one saved when the task started | start a new task; results from different code versions are not mixed |
 | `task_state_invalid` | the task is not in a state that allows the action | wait for it to finish or choose a paused or failed task |
+| `query_memory_limit` | the results or export query ran out of memory | close other programs, narrow the query with `--round` or `--sweep`, or free space in the system temp folder |
 | `memory_limit` | process memory passed `max_memory_mb` | raise `max_memory_mb` in `configs/device.json` or run fewer tasks |
+| `wait_timeout` | `slab jobs wait --timeout` finished before the task stopped | start `slab worker` or increase `--timeout` |
+| `round_not_finished` | the requested `--round` has not finished yet | wait for the round or omit `--round` |
+| `confirmation_required` | `slab attempts delete` was called without `--yes`; nothing was deleted | repeat the same command with `--yes`; `count` and `effect` describe the deletion |
+| `export_file_exists` | `slab search export` destination already exists | choose another file or pass `--replace` |
+| `export_failed` | the CSV destination could not be written | check that the destination folder exists and is writable |
 | `internal_error` | unexpected failure | report the command and the full answer |

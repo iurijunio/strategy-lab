@@ -11,6 +11,7 @@ from strategy_lab.jobs.prepare.signature import code_signature
 from strategy_lab.jobs.screen.render import render_screen
 from strategy_lab.jobs.screen.terminal import TerminalScreen
 from strategy_lab.jobs.state.control import interrupt_error
+from strategy_lab.jobs.state.folders import remove_pending_task_folders
 from strategy_lab.jobs.state.worker_lock import (
     remove_interrupted_round_leftovers,
     worker_session,
@@ -23,6 +24,7 @@ from strategy_lab.jobs.worker.runner import run_task
 from strategy_lab.jobs.worker.runtime import TaskRuntime
 from strategy_lab.platform import hardware
 from strategy_lab.platform.data_path import prepare_data_path, resolve_data_path
+from strategy_lab.platform.temp_cleanup import remove_stale_duckdb_folders
 from strategy_lab.storage.queue.tasks import (
     change_state,
     get_task,
@@ -48,7 +50,9 @@ def run_worker(
         )
         current_signature = code_signature() if signature is None else signature
         with worker_session(data_path):
+            remove_stale_duckdb_folders()
             remove_interrupted_round_leftovers(data_path)
+            remove_pending_task_folders(data_path)
             return _run_loop(
                 root,
                 data_path,

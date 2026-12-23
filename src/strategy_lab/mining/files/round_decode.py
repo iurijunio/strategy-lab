@@ -4,6 +4,20 @@ import duckdb
 import numpy as np
 
 from strategy_lab.errors import SlabError
+from strategy_lab.mining.files.round_errors import (
+    CORRUPTED_HINT,
+    DUCKDB_READ_ERRORS,
+    MEMORY_ERRORS,
+    NOT_FOUND_HINT,
+    VERSION_HINT,
+    corrupted,
+    missing,
+    programming_error,
+    query_memory_error,
+    raise_read_error,
+    safe_error_text,
+    unsupported,
+)
 from strategy_lab.mining.files.round_files import (
     FIXED_STORED_REGION_COLUMNS,
     FORMAT_KEY,
@@ -20,38 +34,6 @@ from strategy_lab.mining.files.round_files import (
     sql_identifier,
 )
 
-CORRUPTED_HINT = "Delete the round files and run the round again."
-NOT_FOUND_HINT = "Run the round again to store its files."
-VERSION_HINT = "Use the program version that wrote the round."
-
-
-def missing(path, label):
-    return SlabError(
-        "round_file_not_found",
-        f"Stored {label} file not found: '{path}'.",
-        NOT_FOUND_HINT,
-        file=str(path),
-    )
-
-
-def corrupted(path, reason):
-    return SlabError(
-        "round_file_corrupted",
-        f"Stored round file '{path}' {reason}.",
-        CORRUPTED_HINT,
-        file=str(path),
-    )
-
-
-def unsupported(path, version):
-    return SlabError(
-        "round_format_unsupported",
-        f"Stored round file '{path}' uses format version {version}, "
-        f"expected {FORMAT_VERSION}.",
-        VERSION_HINT,
-        file=str(path),
-    )
-
 
 def decode(value):
     return value.decode("utf-8") if isinstance(value, bytes) else str(value)
@@ -62,8 +44,10 @@ def metadata(connection, path, kind, round_key):
         rows = connection.execute(
             "SELECT key, value FROM parquet_kv_metadata(?)", [str(path)]
         ).fetchall()
-    except (duckdb.Error, OSError) as exc:
-        raise corrupted(path, f"cannot be read: {exc}") from None
+    except DUCKDB_READ_ERRORS as exc:
+        if programming_error(exc):
+            raise
+        raise_read_error(path, exc)
     values = {}
     try:
         for key, value in rows:
@@ -86,16 +70,22 @@ def metadata(connection, path, kind, round_key):
 
 
 def relation_schema(connection, path):
+    relation = None
     try:
         relation = connection.read_parquet(str(path))
-    except (duckdb.Error, OSError) as exc:
-        raise corrupted(path, f"cannot be read: {exc}") from None
-    try:
         columns = tuple(str(name) for name in relation.columns)
         types = tuple(str(item) for item in relation.types)
+        return columns, types
+    except DUCKDB_READ_ERRORS as exc:
+        if programming_error(exc):
+            raise
+        raise_read_error(path, exc)
     finally:
-        relation.close()
-    return columns, types
+        if relation is not None:
+            try:
+                relation.close()
+            except DUCKDB_READ_ERRORS:
+                pass
 
 
 def read_table(connection, path, columns, order_by):
@@ -106,8 +96,10 @@ def read_table(connection, path, columns, order_by):
             f"file_row_number=true) ORDER BY {order_by}",
             [str(path)],
         ).fetchnumpy()
-    except (duckdb.Error, OSError) as exc:
-        raise corrupted(path, f"cannot be read: {exc}") from None
+    except DUCKDB_READ_ERRORS as exc:
+        if programming_error(exc):
+            raise
+        raise_read_error(path, exc)
     return raw
 
 

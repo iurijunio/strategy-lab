@@ -10,6 +10,19 @@ import pytest
 
 from strategy_lab.cli.main import main
 
+
+@pytest.fixture(autouse=True)
+def isolated_duckdb_temp(monkeypatch, tmp_path):
+    from strategy_lab.platform import temp_cleanup
+
+    root = tmp_path / "system-temp"
+    root.mkdir()
+    monkeypatch.setenv("TEMP", str(root))
+    monkeypatch.setenv("TMP", str(root))
+    monkeypatch.setenv("TMPDIR", str(root))
+    monkeypatch.setattr(temp_cleanup, "system_temp_dir", lambda: root)
+
+
 FACTORY = {
     "max_parallel_jobs": 1,
     "max_memory_mb": 1024,

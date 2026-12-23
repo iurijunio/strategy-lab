@@ -8,6 +8,7 @@ TABLE = {
     "prepare": set(),
     "state": set(),
     "screen": set(),
+    "manage": {"prepare", "state"},
     "worker": {"prepare", "state", "screen"},
 }
 
@@ -43,6 +44,9 @@ def target_names(path, root, node):
 
 def check_target(relative, own, target, violations):
     parts = target.split(".")
+    if parts[:2] == ["strategy_lab", "cli"]:
+        violations.append(f"{relative}: imports cli via {target}")
+        return
     if parts[:2] != ["strategy_lab", "jobs"]:
         return
     if len(parts) < 3:
@@ -165,6 +169,31 @@ def test_non_empty_init_fails(tmp_path):
 @pytest.mark.parametrize(
     "relative,source,expected",
     [
+        (
+            "strategy_lab/jobs/manage/start.py",
+            "from strategy_lab.cli.main import main\n",
+            "imports cli",
+        ),
+        (
+            "strategy_lab/jobs/state/folders.py",
+            "import strategy_lab.cli.text\n",
+            "imports cli",
+        ),
+        (
+            "strategy_lab/jobs/manage/start.py",
+            "from strategy_lab.jobs.worker.loop import run_worker\n",
+            "manage imports disallowed subpackage worker",
+        ),
+        (
+            "strategy_lab/jobs/worker/loop.py",
+            "from strategy_lab.jobs.manage.start import start_search\n",
+            "worker imports disallowed subpackage manage",
+        ),
+        (
+            "strategy_lab/jobs/manage/start.py",
+            "from strategy_lab.jobs import manage\n",
+            "imports the jobs root",
+        ),
         (
             "strategy_lab/jobs/prepare/setup.py",
             "from strategy_lab.jobs.worker.loop import run_worker\n",

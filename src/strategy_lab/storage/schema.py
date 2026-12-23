@@ -96,6 +96,11 @@ MIGRATIONS = {
         )
         """,
         """
+        CREATE TABLE pending_task_folders (
+            task_id INTEGER PRIMARY KEY
+        )
+        """,
+        """
         CREATE TABLE task_candle_files (
             task_id INTEGER NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
             instrument TEXT NOT NULL,

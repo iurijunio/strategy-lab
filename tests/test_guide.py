@@ -53,6 +53,13 @@ DYNAMIC_CODE_CALLERS = {
         "arg2",
         "exc.code",
     ),
+    (
+        "strategy_lab/mining/files/results_sql.py",
+        "load_round_into_results",
+        "SlabError",
+        "arg0",
+        "exc.code",
+    ),
 }
 POSITIONAL_CODE_ARGS = {"file_lock": 1, "finish_failure": 2}
 KEYWORD_CODE_ARGS = {

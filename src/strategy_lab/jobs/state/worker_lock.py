@@ -56,6 +56,15 @@ def recover_under_worker_lock(data_path: Path) -> list[int]:
         return recovered
 
 
+def recover_before_command(data_path: Path) -> tuple[list[int], bool]:
+    try:
+        return recover_under_worker_lock(data_path), False
+    except SlabError as exc:
+        if exc.code == "worker_running":
+            return [], True
+        raise
+
+
 def _recover_running(data_path: Path) -> list[int]:
     moved = []
     for task in list_tasks(data_path):

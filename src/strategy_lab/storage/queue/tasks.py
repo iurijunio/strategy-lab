@@ -220,6 +220,46 @@ def delete_task(data_path: Path, task_id: int) -> bool:
             return cursor.rowcount > 0
 
 
+def delete_task_unless_running(data_path: Path, task_id: int) -> str | None:
+    with open_database(data_path) as connection:
+        with write_transaction(connection) as transaction:
+            cursor = transaction.execute(
+                "DELETE FROM tasks WHERE id = ? AND state != 'running' "
+                "RETURNING id, result_folder",
+                (task_id,),
+            )
+            row = cursor.fetchone()
+            if row is not None:
+                if isinstance(row[1], str) and row[1]:
+                    transaction.execute(
+                        "INSERT OR REPLACE INTO pending_task_folders (task_id) "
+                        "VALUES (?)",
+                        (task_id,),
+                    )
+                return "deleted"
+            row = transaction.execute(
+                "SELECT state FROM tasks WHERE id = ?", (task_id,)
+            ).fetchone()
+            return None if row is None else str(row[0])
+
+
+def pending_folder_task_ids(data_path: Path) -> list[int]:
+    with open_database(data_path) as connection:
+        rows = connection.execute(
+            "SELECT task_id FROM pending_task_folders ORDER BY task_id"
+        ).fetchall()
+    return [int(row[0]) for row in rows]
+
+
+def clear_pending_folder_task(data_path: Path, task_id: int) -> bool:
+    with open_database(data_path) as connection:
+        with write_transaction(connection) as transaction:
+            cursor = transaction.execute(
+                "DELETE FROM pending_task_folders WHERE task_id = ?", (task_id,)
+            )
+            return cursor.rowcount > 0
+
+
 def _select_task(connection: sqlite3.Connection, task_id: int):
     return connection.execute(
         f"SELECT {COLUMNS} FROM tasks WHERE id = ?", (task_id,)
