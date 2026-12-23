@@ -59,6 +59,7 @@ def test_worker_runs_a_search_task_to_done(tmp_path):
             }
         ],
         "warnings": [],
+        "recovered": [],
     }
     rounds = list_rounds(project.data_path, task.id)
     assert len(rounds) == 1
@@ -126,7 +127,12 @@ def test_empty_queue_finishes_immediately(tmp_path):
     project = make_project(tmp_path)
     stream = Capture(terminal=False)
     answer = run_worker(project.root, stream=stream, signature="sig")
-    assert answer == {"status": "ok", "tasks": [], "warnings": []}
+    assert answer == {
+        "status": "ok",
+        "tasks": [],
+        "warnings": [],
+        "recovered": [],
+    }
     assert stream.text() == ""
 
 

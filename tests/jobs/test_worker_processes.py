@@ -1,5 +1,16 @@
+import os
+import signal
+
+import pytest
 from job_support import make_project, make_task
-from worker_support import child_result, start_child, stop_child, wait_for
+from worker_support import (
+    child_result,
+    flight_paths,
+    start_child,
+    stop_child,
+    wait_flight,
+    wait_for,
+)
 
 from strategy_lab.jobs.worker.loop import run_worker
 from strategy_lab.storage.queue.rounds import list_rounds
@@ -43,10 +54,15 @@ def test_second_real_worker_process_is_refused(tmp_path):
 def test_ctrl_c_marks_running_task_failed_without_partial_files(tmp_path):
     project = make_project(tmp_path)
     task = make_task(project)
+    paths = flight_paths(project.root)
     process = start_child(
-        tmp_path, "interrupt", project.root, "sig", delay=0.08, interrupt=True
+        tmp_path, "interrupt", project.root, "sig", interrupt=True, gate=True
     )
     try:
+        wait_flight(process, paths["ready"])
+        wait_flight(process, paths["joining"])
+        assert not paths["release"].exists()
+        paths["release"].write_text("go", encoding="utf-8")
         result = child_result(process, timeout=60)
     finally:
         stop_child(process)
@@ -60,6 +76,32 @@ def test_ctrl_c_marks_running_task_failed_without_partial_files(tmp_path):
     assert list(folder.glob(".tmp-round-*")) == []
     rounds = list_rounds(project.data_path, task.id)
     assert all(row.state != "done" for row in rounds)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="real SIGINT delivery needs POSIX")
+def test_real_sigint_marks_running_task_failed_without_partial_files(tmp_path):
+    project = make_project(tmp_path, sheet=SLOW_SHEET)
+    task = make_task(project)
+    paths = flight_paths(project.root)
+    process = start_child(tmp_path, "sigint", project.root, "sig", gate=True)
+    try:
+        wait_flight(process, paths["ready"])
+        process.send_signal(signal.SIGINT)
+        wait_flight(process, paths["joining"])
+        assert not paths["release"].exists()
+        paths["release"].write_text("go", encoding="utf-8")
+        result = child_result(process, timeout=60)
+    finally:
+        stop_child(process)
+    assert result["ok"] is False
+    assert result["code"] == "worker_interrupted"
+    final = get_task(project.data_path, task.id)
+    assert final.state == "failed"
+    assert final.failure_code == "worker_interrupted"
+    folder = project.data_path / final.result_folder
+    assert list(folder.glob("*.parquet")) == []
+    assert list(folder.glob(".tmp-round-*")) == []
+    assert all(row.state != "done" for row in list_rounds(project.data_path, task.id))
 
 
 def test_worker_takes_a_new_request_while_running(tmp_path, monkeypatch):

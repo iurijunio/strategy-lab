@@ -12,7 +12,7 @@ from strategy_lab.mining.planning.rounds import (
     build_rounds,
 )
 from strategy_lab.mining.planning.values import FLOAT_UNIT, range_values
-from strategy_lab.mining.planning.windows import window_starts
+from strategy_lab.mining.planning.windows import check_forced_close, window_starts
 
 FileLabel = Callable[[str, str], str]
 
@@ -46,6 +46,24 @@ def _check_search_fields(sheet: Any, config_name: str, file_label: FileLabel) ->
                 file=file_label("instrument", field),
                 field=field,
             )
+
+
+def _check_min_weekdays(sheet: Any, search_model: Any, file_label: FileLabel) -> None:
+    required = int(search_model.min_weekdays)
+    days = list(sheet.trading_days)
+    if required <= len(days):
+        return
+    file = file_label("instrument", "trading_days")
+    search_file = file_label("search", "min_weekdays")
+    raise SlabError(
+        "config_invalid_value",
+        f"Invalid value for field 'trading_days' in '{file}': fewer days than "
+        f"min_weekdays {required} in '{search_file}'.",
+        f"Add at least {required} trading days to the instrument sheet or lower "
+        "min_weekdays in the search configuration.",
+        file=file,
+        field="trading_days",
+    )
 
 
 def _strategy_ranges(
@@ -125,6 +143,7 @@ def build_search_plan(
     strategy_config_name = f"strategies/{strategy_name}"
     instrument_config_name = f"instruments/{instrument_name}"
     _check_search_fields(sheet, instrument_config_name, file_label)
+    _check_min_weekdays(sheet, search_model, file_label)
     ranges = _strategy_ranges(
         strategy_model, instrument_name, strategy_config_name, file_label
     )
@@ -144,6 +163,14 @@ def build_search_plan(
             file=file_label("instrument", "last_entry_time"),
             field="last_entry_time",
         )
+    )
+    check_forced_close(
+        sheet.first_entry_time,
+        sheet.last_entry_time,
+        sheet.forced_close_time,
+        search_model.time_step_minutes,
+        file=file_label("instrument", "forced_close_time"),
+        field="forced_close_time",
     )
     strategy_file = file_label("strategy", "instruments")
     param_cache: dict[str, tuple[Any, ...]] = {}

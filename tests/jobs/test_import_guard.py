@@ -151,3 +151,23 @@ def test_marker_path_and_day_use_instrument_timezone(tmp_path):
     import_guard.write_import_day(data_path, "alpha", date(2026, 2, 3))
     assert import_guard.read_import_day(data_path, "alpha") == "2026-02-03"
     assert import_guard.read_import_day(data_path, "missing") is None
+
+
+@pytest.mark.parametrize("code", ["memory_limit", "worker_interrupted"])
+def test_wait_checkpoint_failures_are_not_import_warnings(tmp_path, monkeypatch, code):
+    root, data_path = make_root(tmp_path)
+
+    def failing(*args, **kwargs):
+        raise SlabError(code, "stopped during wait", "try again")
+
+    monkeypatch.setattr(import_guard, "import_candles", failing)
+    monkeypatch.setattr(import_guard, "list_entries", lambda path, name: [object()])
+    with pytest.raises(SlabError) as info:
+        import_guard.import_if_due(
+            data_path,
+            root,
+            "alpha",
+            make_instrument(),
+            now=datetime(2026, 1, 2, 12, 0, tzinfo=timezone.utc),
+        )
+    assert info.value.code == code

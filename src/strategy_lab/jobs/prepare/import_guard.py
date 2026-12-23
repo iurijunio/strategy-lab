@@ -8,11 +8,13 @@ from strategy_lab.config.load import load_config
 from strategy_lab.errors import SlabError
 from strategy_lab.importing import import_candles
 from strategy_lab.platform.data_path import resolve_data_path
+from strategy_lab.platform.file_lock import LockWait
 from strategy_lab.storage.candles.catalog import list_entries
 from trading_core.instruments.clock import local_day
 from trading_core.instruments.model import Instrument
 
 IMPORT_DAYS_FOLDER = "import_days"
+PASS_THROUGH_CODES = frozenset({"import_running", "memory_limit", "worker_interrupted"})
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ def import_if_due(
     instrument: Instrument,
     *,
     now: datetime | None = None,
+    lock_wait: LockWait | None = None,
 ) -> ImportWarning | None:
     day = local_import_day(instrument, now)
     if read_import_day(data_path, instrument_name) == day.isoformat() and list_entries(
@@ -91,8 +94,11 @@ def import_if_due(
             source_path,
             instrument_name,
             instrument,
+            lock_wait=lock_wait,
         )
     except SlabError as exc:
+        if exc.code in PASS_THROUGH_CODES:
+            raise
         if list_entries(data_path, instrument_name):
             return ImportWarning(exc.code, exc.message)
         raise

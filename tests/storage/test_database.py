@@ -35,32 +35,56 @@ def test_reopening_keeps_data_and_schema(tmp_path):
         assert version == database.SCHEMA_VERSION
 
 
-def test_connection_closed_on_success(tmp_path):
+def capture_connections(monkeypatch):
+    captured = []
+    original = database.sqlite3.connect
+
+    def connect(*args, **kwargs):
+        connection = original(*args, **kwargs)
+        captured.append(connection)
+        return connection
+
+    monkeypatch.setattr(database.sqlite3, "connect", connect)
+    return captured
+
+
+def assert_closed(connection):
+    with pytest.raises(sqlite3.ProgrammingError):
+        connection.execute("SELECT 1")
+
+
+def test_connection_closed_on_success(tmp_path, monkeypatch):
     folder = tmp_path / "data"
     folder.mkdir()
+    captured = capture_connections(monkeypatch)
     with database.open_database(folder) as connection:
         connection.execute("SELECT 1").fetchone()
-    folder.rename(tmp_path / "moved")
+    assert captured == [connection]
+    assert_closed(connection)
 
 
-def test_connection_closed_on_body_failure(tmp_path):
+def test_connection_closed_on_body_failure(tmp_path, monkeypatch):
     folder = tmp_path / "data"
     folder.mkdir()
+    captured = capture_connections(monkeypatch)
     with pytest.raises(RuntimeError):
-        with database.open_database(folder):
+        with database.open_database(folder) as connection:
             raise RuntimeError("boom")
-    folder.rename(tmp_path / "moved")
+    assert captured == [connection]
+    assert_closed(connection)
 
 
 def test_connection_closed_on_wal_failure(tmp_path, monkeypatch):
     folder = tmp_path / "data"
     folder.mkdir()
     monkeypatch.setattr(database, "_enable_wal", lambda connection, deadline: "delete")
+    captured = capture_connections(monkeypatch)
     with pytest.raises(SlabError) as exc_info:
         with database.open_database(folder):
             pass
     assert exc_info.value.code == "wal_unavailable"
-    folder.rename(tmp_path / "moved")
+    assert len(captured) == 1
+    assert_closed(captured[0])
 
 
 def test_wal_failure_names_mode(tmp_path, monkeypatch):
@@ -84,7 +108,7 @@ def test_too_old_sqlite_refused_before_file_created(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_newer_schema_refused(tmp_path):
+def test_newer_schema_refused(tmp_path, monkeypatch):
     folder = tmp_path / "data"
     folder.mkdir()
     connection = sqlite3.connect(folder / "slab.db")
@@ -93,11 +117,13 @@ def test_newer_schema_refused(tmp_path):
         connection.commit()
     finally:
         connection.close()
+    captured = capture_connections(monkeypatch)
     with pytest.raises(SlabError) as exc_info:
         with database.open_database(folder):
             pass
     assert exc_info.value.code == "schema_unsupported"
-    folder.rename(tmp_path / "moved")
+    assert len(captured) == 1
+    assert_closed(captured[0])
 
 
 def test_existing_empty_database_gets_schema(tmp_path):

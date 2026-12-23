@@ -5,13 +5,16 @@ from pathlib import Path
 from strategy_lab import strategies as strategy_registry
 from strategy_lab.config.load import load_config
 from strategy_lab.errors import SlabError
+from strategy_lab.importing.importer import SETTINGS_HINT
 from strategy_lab.jobs.prepare.configuration import (
     JobPlan,
     configuration_snapshot,
     job_plan,
 )
 from strategy_lab.jobs.prepare.import_guard import ImportWarning, import_if_due
+from strategy_lab.platform.file_lock import LockWait
 from strategy_lab.storage.candles.pins import pin_task_candles
+from strategy_lab.storage.queue.candle_files import list_task_candle_files
 from strategy_lab.storage.queue.errors import task_not_found
 from strategy_lab.storage.queue.models import Task
 from strategy_lab.storage.queue.tasks import get_task, update_task
@@ -33,8 +36,10 @@ def prepare_task(
     current_signature: str,
     *,
     checkpoint=None,
+    wait_checkpoint=None,
     now: datetime | None = None,
     on_warning=None,
+    lock_wait: LockWait | None = None,
 ) -> TaskSetup:
     task = get_task(data_path, task_id)
     if task is None:
@@ -49,6 +54,13 @@ def prepare_task(
         job = job_plan(task.configuration, task.strategy, task.instrument)
         return TaskSetup(task=task, job=job, warnings=())
     check = checkpoint if checkpoint is not None else _no_checkpoint
+    wait = (
+        LockWait(checkpoint=wait_checkpoint)
+        if lock_wait is None and wait_checkpoint is not None
+        else lock_wait
+    )
+    if wait is None:
+        wait = LockWait(checkpoint=check)
     check()
     instrument_loaded = load_config(root, f"instruments/{task.instrument}")
     sheet = instrument_loaded.model
@@ -58,6 +70,7 @@ def prepare_task(
         task.instrument,
         sheet,
         now=now,
+        lock_wait=wait,
     )
     warnings = () if warning is None else (warning,)
     if warning is not None and on_warning is not None:
@@ -73,7 +86,8 @@ def prepare_task(
             "Fix the strategy signal to compile with nopython and nogil, "
             "without parallel, fastmath, disk cache or Python callbacks.",
         ) from None
-    pin_task_candles(data_path, task.id, sheet.holdout_months)
+    pin_task_candles(data_path, task.id, sheet.holdout_months, lock_wait=wait)
+    _check_pinned_settings(list_task_candle_files(data_path, task.id), sheet)
     strategy_loaded = load_config(root, f"strategies/{task.strategy}")
     search_loaded = load_config(root, "search")
     snapshot = configuration_snapshot(
@@ -103,3 +117,30 @@ def prepare_task(
 
 def _no_checkpoint():
     return None
+
+
+def _check_pinned_settings(pins, sheet) -> None:
+    differences = []
+    seen = set()
+    pairs = (
+        ("price_scale", "price_scale"),
+        ("timezone", "timezone"),
+        ("clock_offset_minutes", "clock_offset_minutes"),
+    )
+    for pin in pins:
+        for name, attribute in pairs:
+            if name in seen:
+                continue
+            stored = getattr(pin, attribute)
+            current = getattr(sheet, attribute)
+            if stored != current:
+                seen.add(name)
+                differences.append(f"{name} (stored {stored}, sheet {current})")
+    if differences:
+        raise SlabError(
+            "source_invalid",
+            "Stored candles use different instrument settings: "
+            + ", ".join(differences)
+            + ".",
+            SETTINGS_HINT,
+        )

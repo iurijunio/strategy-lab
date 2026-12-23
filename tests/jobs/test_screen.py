@@ -78,10 +78,21 @@ def test_render_screen_changes_when_configuration_values_change():
         120,
     )
     assert first != changed
-    for value in ("2.5", "200", "9", "2048"):
-        assert value in changed
-    for value in ("5.0", "1000", "4", "1024"):
+    for value in (
+        "min FR 5.0",
+        "tests: 40/1000",
+        "round: 2/4",
+        "512.0/1024 MB",
+    ):
         assert value in first
+        assert value not in changed
+    for value in (
+        "min FR 2.5",
+        "tests: 40/200",
+        "round: 2/9",
+        "512.0/2048 MB",
+    ):
+        assert value in changed
 
 
 def test_render_screen_fits_narrow_terminal_and_multiple_tasks():

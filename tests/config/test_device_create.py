@@ -32,10 +32,14 @@ AUTO = {
 }
 AUTO_FILE = "configs/defaults/device_auto.json"
 USER_FILE = "configs/device.json"
+EXPECTED_DEVICE = {"cores": 5, "max_memory_mb": 4096}
 CHILD = (
     "import sys, time\n"
     "from pathlib import Path\n"
-    "from strategy_lab.config.device_create import ensure_device_config\n"
+    "from strategy_lab.config import device_create\n"
+    "device_create.hardware.available_cores = lambda: 8\n"
+    "device_create.hardware.total_memory_bytes = lambda: 16 * 1024 ** 3\n"
+    "ensure_device_config = device_create.ensure_device_config\n"
     "root = Path(sys.argv[1])\n"
     "start = Path(sys.argv[2])\n"
     "ready = Path(sys.argv[3])\n"
@@ -251,7 +255,7 @@ def test_two_real_processes_create_device_exclusively(tmp_path):
         assert sorted(outputs) == ["created", "existing"]
         path = user_path(root, "device")
         payload = json.loads(path.read_text(encoding="utf-8"))
-        assert payload == device_values(root)
+        assert payload == EXPECTED_DEVICE
         assert set(payload) == {"cores", "max_memory_mb"}
         files = sorted(p.name for p in (root / "configs").iterdir() if p.is_file())
         assert files == ["device.json"]
@@ -335,5 +339,5 @@ def test_process_waits_while_another_holds_the_lock(tmp_path):
             process.kill()
             process.wait(timeout=10)
     assert json.loads(user_path(root, "device").read_text(encoding="utf-8")) == (
-        device_values(root)
+        EXPECTED_DEVICE
     )

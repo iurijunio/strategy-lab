@@ -15,6 +15,7 @@ from strategy_lab.jobs.manage.view import list_jobs, show_job
 from strategy_lab.jobs.manage import control as control_module
 from strategy_lab.jobs.state.control import settle_running
 from strategy_lab.storage.queue.tasks import request_task_action
+from strategy_lab.storage.queue.rounds import list_rounds
 from strategy_lab.jobs.state.worker_lock import recover_before_command
 from strategy_lab.storage.database import open_database, write_transaction
 from strategy_lab.storage.queue.rounds import (
@@ -138,8 +139,10 @@ def test_wait_returns_terminal_state_and_timeout(tmp_path):
     with pytest.raises(SlabError) as info:
         wait_job(project.root, task.id, timeout=0.08, on_notice=notices.append)
     assert info.value.code == "wait_timeout"
-    assert len(notices) == 1
-    assert "slab worker" in notices[0]
+    assert notices == []
+    assert "no worker" in info.value.hint.lower()
+    assert "queue" in info.value.hint.lower()
+    assert "slab worker" in info.value.hint
     assert get_task(project.data_path, task.id).state == "queued"
     paused_task = make_task(project)
     pause_job(project.root, paused_task.id)
@@ -167,44 +170,54 @@ def test_jobs_list_and_show_report_stored_progress(tmp_path):
     task = create_task(
         project.data_path, "search", STRATEGY_NAME, INSTRUMENT, total_rounds=2
     )
-    start_round(
-        project.data_path,
-        task.id,
-        1,
-        "M1:long:points:stop_multiple:no_signal_exit",
-    )
-    assert update_round_progress(project.data_path, task.id, 1, tests=12, find_count=3)
-    listed = list_jobs(project.root)
-    item = listed["tasks"][0]
-    assert item["id"] == task.id
-    assert item["state"] == "queued"
-    assert item["rounds_done"] == 0
-    assert item["total_rounds"] == 2
-    assert item["current_round"] == 1
-    assert item["current_tests"] == 12
-    assert item["find_count"] == 3
-    shown = show_job(project.root, task.id)
-    assert shown["id"] == task.id
-    assert shown["current_tests"] == 12
-    assert shown["rounds"][0]["round_number"] == 1
-    assert shown["rounds"][0]["tests"] == 12
-    assert shown["rounds"][0]["find_count"] == 3
-    record_round_result(
-        project.data_path,
-        task.id,
-        1,
-        sample_summary(
-            "M1:long:points:stop_multiple:no_signal_exit", tests=20, find_count=5
-        ),
-        attempt_date="2026-01-02",
-    )
-    changed = show_job(project.root, task.id)
-    assert changed["rounds_done"] == 1
-    assert changed["rounds"][0]["state"] == "done"
-    assert changed["rounds"][0]["tests"] == 20
-    assert changed["rounds"][0]["end_reason"] == "limit"
-    assert changed["current_round"] is None
-    assert changed["current_tests"] == 0
+    lock_holder = subprocess_lock(tmp_path, project.data_path / "worker.lock")
+    try:
+        assert change_state(project.data_path, task.id, "queued", "running")
+        start_round(
+            project.data_path,
+            task.id,
+            1,
+            "M1:long:points:stop_multiple:no_signal_exit",
+        )
+        assert update_round_progress(
+            project.data_path, task.id, 1, tests=12, find_count=3
+        )
+        listed = list_jobs(project.root)
+        item = listed["tasks"][0]
+        assert item["id"] == task.id
+        assert item["state"] == "running"
+        assert item["rounds_done"] == 0
+        assert item["total_rounds"] == 2
+        assert item["current_round"] == 1
+        assert item["current_tests"] == 12
+        assert item["find_count"] == 3
+        shown = show_job(project.root, task.id)
+        assert shown["id"] == task.id
+        assert shown["current_tests"] == 12
+        assert shown["rounds"][0]["round_number"] == 1
+        assert shown["rounds"][0]["state"] == "running"
+        assert shown["rounds"][0]["tests"] == 12
+        assert shown["rounds"][0]["find_count"] == 3
+        record_round_result(
+            project.data_path,
+            task.id,
+            1,
+            sample_summary(
+                "M1:long:points:stop_multiple:no_signal_exit", tests=20, find_count=5
+            ),
+            attempt_date="2026-01-02",
+        )
+        changed = show_job(project.root, task.id)
+        assert changed["rounds_done"] == 1
+        assert changed["rounds"][0]["state"] == "done"
+        assert changed["rounds"][0]["tests"] == 20
+        assert changed["rounds"][0]["end_reason"] == "limit"
+        assert changed["current_round"] is None
+        assert changed["current_tests"] == 0
+        assert list_rounds(project.data_path, task.id)[0].state == "done"
+    finally:
+        lock_holder.terminate()
+        lock_holder.wait(timeout=10)
 
 
 def test_wait_does_not_finish_on_running_with_live_worker(tmp_path):
@@ -223,28 +236,30 @@ def test_wait_does_not_finish_on_running_with_live_worker(tmp_path):
         lock_holder.wait(timeout=10)
 
 
-def test_pause_running_with_pending_cancel_reports_it_without_retry(tmp_path, monkeypatch):
+def test_pause_running_with_pending_cancel_reports_it_without_retry(
+    tmp_path, monkeypatch
+):
     project = make_project(tmp_path)
     task = make_task(project)
-    assert change_state(project.data_path, task.id, 'queued', 'running')
-    assert request_task_action(project.data_path, task.id, 'cancel')
+    assert change_state(project.data_path, task.id, "queued", "running")
+    assert request_task_action(project.data_path, task.id, "cancel")
     calls = []
 
     def fake(*args, **kwargs):
         calls.append(args)
         return False
 
-    monkeypatch.setattr(control_module, 'request_task_action', fake)
-    lock_holder = subprocess_lock(tmp_path, project.data_path / 'worker.lock')
+    monkeypatch.setattr(control_module, "request_task_action", fake)
+    lock_holder = subprocess_lock(tmp_path, project.data_path / "worker.lock")
     try:
         with pytest.raises(SlabError) as info:
             pause_job(project.root, task.id)
     finally:
         lock_holder.terminate()
         lock_holder.wait(timeout=10)
-    assert info.value.code == 'task_state_invalid'
-    assert info.value.details['state'] == 'running'
-    assert 'cancel' in info.value.message.lower()
-    assert 'pending' in info.value.message.lower()
+    assert info.value.code == "task_state_invalid"
+    assert info.value.details["state"] == "running"
+    assert "cancel" in info.value.message.lower()
+    assert "pending" in info.value.message.lower()
     assert calls == []
-    assert get_task(project.data_path, task.id).pending_request == 'cancel'
+    assert get_task(project.data_path, task.id).pending_request == "cancel"

@@ -1,9 +1,10 @@
 import json
+import threading
 from pathlib import Path
 
 import numpy as np
 from job_support import make_project, make_task, tree_hashes
-from worker_support import start_child, stop_child, wait_for
+from worker_support import slow_evaluate, start_child, stop_child, wait_for
 
 from strategy_lab.jobs.screen.model import RoundLine
 from strategy_lab.jobs.state.resume import resume_task
@@ -11,7 +12,11 @@ from strategy_lab.jobs.state.worker_lock import recover_under_worker_lock
 from strategy_lab.jobs.worker.loop import run_worker
 from strategy_lab.mining.files.round_reader import read_round
 from strategy_lab.storage.queue.rounds import list_rounds
-from strategy_lab.storage.queue.tasks import get_task
+from strategy_lab.storage.queue.tasks import (
+    change_state,
+    get_task,
+    request_task_action,
+)
 
 SLOW_SHEET = {
     "last_entry_time": "12:00",
@@ -131,3 +136,61 @@ def test_crash_between_files_and_sqlite_record_redoes_round(tmp_path):
     run_worker(crash.root, stream=Quiet(), signature="sig")
     assert get_task(crash.data_path, crash_task.id).state == "done"
     assert_same_round_contents(clean, crash, clean_task.id)
+
+
+def test_worker_reports_recovered_failed_and_cancelled_tasks(tmp_path):
+    project = make_project(tmp_path)
+    failed = make_task(project)
+    assert change_state(project.data_path, failed.id, "queued", "running")
+    cancelled = make_task(project)
+    assert change_state(project.data_path, cancelled.id, "queued", "running")
+    assert request_task_action(project.data_path, cancelled.id, "cancel")
+    answer = run_worker(project.root, stream=Quiet(), signature="sig")
+    assert answer["recovered"] == [
+        {"id": failed.id, "state": "failed", "failure_code": "worker_crashed"},
+        {"id": cancelled.id, "state": "cancelled", "failure_code": None},
+    ]
+    assert answer["tasks"] == []
+    assert get_task(project.data_path, failed.id).state == "failed"
+    assert get_task(project.data_path, cancelled.id).state == "cancelled"
+
+
+def test_resumed_recovered_task_keeps_original_recovered_entry(tmp_path, monkeypatch):
+    project = make_project(
+        tmp_path,
+        sheet={
+            "last_entry_time": "09:30",
+            "forced_close_time": "09:30",
+            "stop_points": {"default": {"from": 100, "to": 700, "step": 100}},
+        },
+    )
+    recovered = make_task(project)
+    assert change_state(project.data_path, recovered.id, "queued", "running")
+    blocker = make_task(project)
+    slow_evaluate(monkeypatch, delay=0.15)
+    results = []
+    errors = []
+
+    def target():
+        try:
+            results.append(run_worker(project.root, stream=Quiet(), signature="sig"))
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=target, daemon=True)
+    thread.start()
+    wait_for(
+        lambda: get_task(project.data_path, recovered.id).state == "failed",
+        timeout=20,
+    )
+    assert resume_task(project.data_path, recovered.id, "sig").state == "queued"
+    thread.join(60)
+    assert not thread.is_alive() and not errors, errors
+    assert get_task(project.data_path, blocker.id).state == "done"
+    assert get_task(project.data_path, recovered.id).state == "done"
+    assert results[0]["recovered"] == [
+        {"id": recovered.id, "state": "failed", "failure_code": "worker_crashed"}
+    ]
+    assert [item["id"] for item in results[0]["tasks"]] == sorted(
+        [blocker.id, recovered.id]
+    )

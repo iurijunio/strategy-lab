@@ -170,7 +170,8 @@ def test_runtime_elapsed_and_estimate_from_round_times():
     )
     assert screen.elapsed_seconds == pytest.approx(2.5)
     assert screen.estimate_seconds is None
-    assert "min FR" not in screen.strategy or screen.strategy == "channel_breakout"
+    assert screen.strategy == "channel_breakout"
+    assert screen.instrument == "alpha"
     runtime.round_started = None
     runtime.add_finished_round(RoundLine(1, 100, 3, 10.0, "limit"))
     runtime.round_started = now - 4.0
@@ -187,4 +188,4 @@ def test_runtime_elapsed_and_estimate_from_round_times():
     assert screen.elapsed_seconds == pytest.approx(10.0)
     assert screen.estimate_seconds == pytest.approx(30.0)
     assert screen.state == "paused"
-    assert screen.current_round is None or isinstance(screen.current_round, int)
+    assert screen.current_round is None

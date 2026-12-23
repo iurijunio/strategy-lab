@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from strategy_lab.errors import SlabError
-from strategy_lab.platform.file_lock import file_lock
+from strategy_lab.platform.file_lock import LockWait, file_lock
 from strategy_lab.storage.candles.catalog import CatalogEntry, list_entries
 from strategy_lab.storage.candles.reader import (
     CORRUPTED_HINT,
@@ -66,9 +66,11 @@ def pin_task_candles(
     data_path: Path,
     task_id: int,
     holdout_months: int,
+    *,
+    lock_wait: LockWait | None = None,
 ) -> PinnedVersion:
     path = Path(data_path)
-    with file_lock(path / "import.lock"):
+    with file_lock(path / "import.lock", lock_wait=lock_wait):
         task = get_task(path, task_id)
         if task is None:
             raise task_not_found(task_id)

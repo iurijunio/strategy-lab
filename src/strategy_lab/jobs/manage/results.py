@@ -140,9 +140,9 @@ def export_search_results(
     replace: bool = False,
 ) -> dict[str, Any]:
     data_path = require_data_path(root, task_id)
+    task, rows, finished, selected = _select_rounds(data_path, task_id, round_number)
     path = Path(target)
     exists_before = validate_export_target(path, data_path, replace=replace)
-    task, rows, finished, selected = _select_rounds(data_path, task_id, round_number)
     try:
         with open_results_connection() as connection:
             _load_rounds(connection, data_path, task, selected)

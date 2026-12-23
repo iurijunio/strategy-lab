@@ -71,7 +71,7 @@ A range has `from`, `to` and `step`. The step is a positive percentage text such
 | `target_types` | `stop_multiple` | list of known target types, without repeats |
 | `target_multiple` | 0.5 to 6.0, step 0.5 | range of target size as a multiple of the stop; values above zero |
 | `time_step_minutes` | 30 | integer, 1 or more: spacing between tested entry times, in minutes |
-| `min_weekdays` | 2 | integer from 1 to 7: smallest weekday group tested, in days |
+| `min_weekdays` | 2 | integer from 1 to 7: smallest weekday group tested, in days; must not exceed the instrument `trading_days` count |
 | `max_tests_per_round` | 100000 | integer, 1 or more: maximum distinct tests in one round |
 | `max_tests_without_new` | 50000 | integer, 0 or more: consecutive tests without a new find that end the round; 0 disables it |
 | `batch_size` | 216 | integer, 1 or more: tests per batch, equal on every device |
@@ -96,7 +96,7 @@ Sheet of an asset. The name uses lowercase letters, digits and `_`. `configs/ins
 - The six automatic search fields are optional as a group: a sheet without them still imports candles. Giving some of them without the others is refused, naming the missing field.
 - `timeframes` are written as `M` followed by minutes from 1 to 1440, without repeats.
 - `trading_days` accepts `mon`, `tue`, `wed`, `thu`, `fri`, `sat` and `sun`, without repeats.
-- Times use `HH:MM`. `last_entry_time` is later than `first_entry_time`; `forced_close_time` is not earlier than `last_entry_time`.
+- Times use `HH:MM`. `last_entry_time` is later than `first_entry_time`; `forced_close_time` is not earlier than `last_entry_time`. Both `last_entry_time` and `forced_close_time` must be `first_entry_time` plus a multiple of `time_step_minutes`, with at least one step before `last_entry_time`. `trading_days` needs at least `min_weekdays` days.
 - `stop_points` holds a `default` range and optional ranges per timeframe. Ranges take `from`, `to` and `step`, without `test_zero`. Values must be at least one tick.
 
 | Field | Factory | Accepts |

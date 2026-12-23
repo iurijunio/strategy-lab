@@ -353,6 +353,54 @@ def test_no_round_left_after_locks_refused(tmp_path):
     )
 
 
+def test_misaligned_forced_close_refused_by_plan_and_start(tmp_path):
+    root = defaults_root(tmp_path)
+    write_json(user_path(root, "instruments/win"), {"forced_close_time": "18:15"})
+    error = expect_error(
+        search_plan,
+        root,
+        "channel_breakout",
+        "win",
+        code="config_invalid_value",
+        file="configs/instruments/win.json",
+        field="forced_close_time",
+    )
+    assert "time_step_minutes" in error.hint
+    with pytest.raises(SlabError) as info:
+        from strategy_lab.jobs.manage.start import start_search
+
+        start_search(root, "channel_breakout", "win")
+    assert (info.value.code, info.value.file, info.value.field) == (
+        "config_invalid_value",
+        "configs/instruments/win.json",
+        "forced_close_time",
+    )
+    assert not (root / "data" / "slab.db").exists()
+
+
+def test_min_weekdays_above_trading_days_refused_by_plan(tmp_path):
+    root = defaults_root(tmp_path)
+    write_json(user_path(root, "instruments/win"), {"trading_days": ["mon"]})
+    error = expect_error(
+        search_plan,
+        root,
+        "channel_breakout",
+        "win",
+        code="config_invalid_value",
+        file="configs/instruments/win.json",
+        field="trading_days",
+    )
+    assert "min_weekdays" in error.hint
+
+
+def test_min_weekdays_equal_to_trading_days_is_accepted(tmp_path):
+    root = defaults_root(tmp_path)
+    write_json(user_path(root, "instruments/win"), {"trading_days": ["mon", "tue"]})
+    write_json(user_path(root, "search"), {"min_weekdays": 2})
+    plan = search_plan(root, "channel_breakout", "win")
+    assert plan.total_rounds == 182
+
+
 def test_gigantic_range_refused_by_plan(tmp_path, monkeypatch):
     root = defaults_root(tmp_path)
     register_strategies(monkeypatch, make_strategy("huge", 1))

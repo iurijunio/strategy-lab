@@ -34,13 +34,17 @@ from trading_core.instruments.clock import local_day
 PROGRESS_INTERVAL_SECONDS = 0.5
 
 
+class TaskPaused(Exception):
+    pass
+
+
 class _Checks:
     def __init__(self, context: WorkerContext, runtime: TaskRuntime, task_id: int):
         self.context = context
         self.runtime = runtime
         self.task_id = task_id
 
-    def __call__(self) -> None:
+    def _read(self) -> Task:
         task = get_task(self.context.data_path, self.task_id)
         if (
             task is None
@@ -54,6 +58,15 @@ class _Checks:
             )
         if self.context.shutdown.is_set():
             raise interrupt_error()
+        return task
+
+    def __call__(self) -> None:
+        self._read()
+
+    def during_wait(self) -> None:
+        task = self._read()
+        if task.pending_request == "pause":
+            raise TaskPaused()
 
 
 def run_task(context: WorkerContext, runtime: TaskRuntime, task_id: int) -> None:
@@ -61,17 +74,7 @@ def run_task(context: WorkerContext, runtime: TaskRuntime, task_id: int) -> None
     try:
         runtime.update(state="running")
         context.on_change()
-        with context.prepare_lock:
-            setup = prepare_task(
-                context.root,
-                context.data_path,
-                task_id,
-                context.signature,
-                checkpoint=checks,
-                on_warning=lambda warning: runtime.add_warning(
-                    warning.code, warning.message
-                ),
-            )
+        setup = _prepare(context, runtime, task_id, checks)
         task = setup.task
         job = setup.job
         runtime.update(
@@ -92,6 +95,9 @@ def run_task(context: WorkerContext, runtime: TaskRuntime, task_id: int) -> None
         finally:
             context.candles.release(key)
         _sync_state(context.data_path, runtime, task_id)
+    except TaskPaused:
+        pause_task(context.data_path, task_id)
+        _sync_state(context.data_path, runtime, task_id)
     except TaskCancelled:
         mark_cancelled(context.data_path, task_id)
         _sync_state(context.data_path, runtime, task_id)
@@ -105,6 +111,30 @@ def run_task(context: WorkerContext, runtime: TaskRuntime, task_id: int) -> None
     finally:
         runtime.stop_round()
         context.on_change()
+
+
+def _prepare(
+    context: WorkerContext,
+    runtime: TaskRuntime,
+    task_id: int,
+    checks: _Checks,
+):
+    while not context.prepare_lock.acquire(timeout=0.05):
+        checks.during_wait()
+    try:
+        return prepare_task(
+            context.root,
+            context.data_path,
+            task_id,
+            context.signature,
+            checkpoint=checks,
+            wait_checkpoint=checks.during_wait,
+            on_warning=lambda warning: runtime.add_warning(
+                warning.code, warning.message
+            ),
+        )
+    finally:
+        context.prepare_lock.release()
 
 
 def _sync_state(data_path: Path, runtime: TaskRuntime, task_id: int) -> None:

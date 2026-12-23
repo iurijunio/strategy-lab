@@ -30,7 +30,21 @@ def slow_evaluate(monkeypatch, delay=0.05):
     return original
 
 
-def child_script(*, delay=0.0, crash_before_record=False, interrupt=False):
+FLIGHT_READY = "flight-ready"
+FLIGHT_RELEASE = "flight-release"
+FLIGHT_JOINING = "flight-joining"
+
+
+def flight_paths(root):
+    base = Path(root).parent
+    return {
+        "ready": base / FLIGHT_READY,
+        "release": base / FLIGHT_RELEASE,
+        "joining": base / FLIGHT_JOINING,
+    }
+
+
+def child_script(*, delay=0.0, crash_before_record=False, interrupt=False, gate=False):
     lines = [
         "import _thread, json, sys, threading, time",
         "from pathlib import Path",
@@ -50,6 +64,26 @@ def child_script(*, delay=0.0, crash_before_record=False, interrupt=False):
             "    return original(prepared, positions)",
             "search_round.evaluate_test = slow",
         ]
+    if gate:
+        lines += [
+            "from strategy_lab.mining.search import search_round",
+            "from strategy_lab.jobs.worker import loop as loop_module",
+            f"flight_ready = root.parent / {FLIGHT_READY!r}",
+            f"flight_release = root.parent / {FLIGHT_RELEASE!r}",
+            f"flight_joining = root.parent / {FLIGHT_JOINING!r}",
+            "original_evaluate = search_round.evaluate_test",
+            "def blocked_evaluate(prepared, positions):",
+            "    flight_ready.write_text('ready', encoding='utf-8')",
+            "    while not flight_release.exists():",
+            "        time.sleep(0.005)",
+            "    return original_evaluate(prepared, positions)",
+            "search_round.evaluate_test = blocked_evaluate",
+            "original_join = loop_module._join_all",
+            "def joining(threads, lock):",
+            "    flight_joining.write_text('joining', encoding='utf-8')",
+            "    return original_join(threads, lock)",
+            "loop_module._join_all = joining",
+        ]
     if crash_before_record:
         lines += [
             "from strategy_lab.jobs.worker import runner",
@@ -60,15 +94,11 @@ def child_script(*, delay=0.0, crash_before_record=False, interrupt=False):
         ]
     if interrupt:
         lines += [
-            "def wait_round():",
-            "    while True:",
-            "        tasks = [t for t in list_tasks(root / 'data') if t.state == 'running']",
-            "        if tasks and any(r.state == 'running' for r in list_rounds(root / 'data', tasks[0].id)):",
-            "            time.sleep(0.15)",
-            "            _thread.interrupt_main()",
-            "            return",
-            "        time.sleep(0.02)",
-            "threading.Thread(target=wait_round, daemon=True).start()",
+            "def send_interrupt():",
+            "    while not (root.parent / " + repr(FLIGHT_READY) + ").exists():",
+            "        time.sleep(0.005)",
+            "    _thread.interrupt_main()",
+            "threading.Thread(target=send_interrupt, daemon=True).start()",
         ]
     lines += [
         "try:",
@@ -78,6 +108,21 @@ def child_script(*, delay=0.0, crash_before_record=False, interrupt=False):
         "    print(json.dumps({'ok': False, 'code': exc.code, 'message': exc.message}), flush=True)",
     ]
     return "\n".join(lines) + "\n"
+
+
+def wait_flight(process, path, timeout=40.0):
+    target = Path(path)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if target.exists():
+            return
+        if process.poll() is not None:
+            out, err = process.communicate(timeout=5)
+            raise AssertionError(
+                f"child exited {process.returncode} before {target.name}: {out} {err}"
+            )
+        time.sleep(0.01)
+    raise AssertionError(f"flight marker {target.name} was not reached in time")
 
 
 def start_child(tmp_path, name, root, signature, **options):

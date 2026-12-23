@@ -157,9 +157,11 @@ def test_jobs_commands_cli_json(run, tmp_path):
         ["jobs", "wait", str(task.id), "--timeout", "0.05"], project.root
     )
     assert (code, out) == (1, "")
-    assert err.count("Task 1 is queued and no worker is running") == 1
+    assert len(err.strip().splitlines()) == 1
     payload = json.loads(err.strip().splitlines()[-1])
     assert payload["code"] == "wait_timeout"
+    assert "no worker" in payload["hint"].lower()
+    assert "queue" in payload["hint"].lower()
     assert "slab worker" in err
     code, out, err = run(["jobs", "cancel", str(task.id)], project.root)
     assert (code, err) == (0, "")

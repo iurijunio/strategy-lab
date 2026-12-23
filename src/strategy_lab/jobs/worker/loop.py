@@ -49,11 +49,12 @@ def run_worker(
             resolve_data_path(root.absolute(), device.data_path)
         )
         current_signature = code_signature() if signature is None else signature
-        with worker_session(data_path):
+        with worker_session(data_path) as recovered_ids:
+            recovered = _recovered_entries(data_path, recovered_ids)
             remove_stale_duckdb_folders()
             remove_interrupted_round_leftovers(data_path)
             remove_pending_task_folders(data_path)
-            return _run_loop(
+            answer = _run_loop(
                 root,
                 data_path,
                 device,
@@ -61,8 +62,26 @@ def run_worker(
                 stream,
                 width,
             )
+            answer["recovered"] = recovered
+            return answer
     except KeyboardInterrupt:
         raise interrupt_error() from None
+
+
+def _recovered_entries(data_path: Path, task_ids: list[int]) -> list[dict[str, Any]]:
+    entries = []
+    for task_id in task_ids:
+        task = get_task(data_path, task_id)
+        if task is None:
+            continue
+        entries.append(
+            {
+                "id": task.id,
+                "state": task.state,
+                "failure_code": task.failure_code,
+            }
+        )
+    return entries
 
 
 def _run_loop(

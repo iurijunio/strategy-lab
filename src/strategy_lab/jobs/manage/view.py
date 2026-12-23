@@ -12,12 +12,15 @@ from strategy_lab.storage.queue.rounds import list_rounds
 from strategy_lab.storage.queue.tasks import list_tasks
 
 
-def _round_dict(row: Round) -> dict[str, Any]:
+def _round_dict(row: Round, task_state: str) -> dict[str, Any]:
     summary = row.summary
+    state = row.state
+    if task_state != "running" and state == "running":
+        state = "interrupted"
     return {
         "round_number": row.round_number,
         "round_key": row.round_key,
-        "state": row.state,
+        "state": state,
         "started_at": row.started_at,
         "finished_at": row.finished_at,
         "tests": None if summary is None else summary.get("tests"),
@@ -30,8 +33,15 @@ def _round_dict(row: Round) -> dict[str, Any]:
     }
 
 
-def _progress(rounds: list[Round]) -> dict[str, Any]:
+def _progress(rounds: list[Round], task_state: str) -> dict[str, Any]:
     done = sum(1 for row in rounds if row.state == "done")
+    if task_state != "running":
+        return {
+            "rounds_done": done,
+            "current_round": None,
+            "current_tests": None,
+            "find_count": None,
+        }
     running = next((row for row in rounds if row.state == "running"), None)
     summary = None if running is None else running.summary
     return {
@@ -61,7 +71,7 @@ def _task_item(task: Task, rounds: list[Round]) -> dict[str, Any]:
         "failure_message": task.failure_message,
         "total_rounds": task.total_rounds,
         "result_folder": task.result_folder,
-        **_progress(rounds),
+        **_progress(rounds, task.state),
     }
 
 
@@ -85,5 +95,5 @@ def show_job(root: Path, task_id: int) -> dict[str, Any]:
     return {
         "status": "ok",
         **_task_item(task, rounds),
-        "rounds": [_round_dict(row) for row in rounds],
+        "rounds": [_round_dict(row, task.state) for row in rounds],
     }

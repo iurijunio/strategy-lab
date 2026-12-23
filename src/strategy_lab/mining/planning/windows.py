@@ -55,3 +55,37 @@ def window_starts(
             label,
         )
     return [_format_time(minute) for minute in range(first, last, step)]
+
+
+def check_forced_close(
+    first_entry_time: str,
+    last_entry_time: str,
+    forced_close_time: str,
+    step_minutes: int,
+    *,
+    file: str | None = None,
+    field: str = "forced_close_time",
+) -> None:
+    first = minutes_value(first_entry_time)
+    last = minutes_value(last_entry_time)
+    close = minutes_value(forced_close_time)
+    step = int(step_minutes)
+    label = field
+    location = f" in '{file}'" if file is not None else ""
+    if close < last:
+        raise _window_error(
+            f"Invalid value for field '{label}'{location}: must not be earlier "
+            "than last_entry_time.",
+            "Set forced_close_time to last_entry_time or later.",
+            file,
+            label,
+        )
+    if (close - first) % step != 0:
+        raise _window_error(
+            f"Invalid value for field '{label}'{location}: must align with "
+            "first_entry_time and time_step_minutes.",
+            "Set forced_close_time to first_entry_time plus a multiple of "
+            "time_step_minutes.",
+            file,
+            label,
+        )

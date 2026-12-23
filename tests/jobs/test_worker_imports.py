@@ -67,6 +67,7 @@ def test_import_during_search_does_not_change_result(tmp_path, monkeypatch):
     )
     assert imported.added == 1
     assert "2025-01" in imported.months_written
+    assert get_task(project.data_path, second.id).state == "running"
     entries = {item.month: item for item in list_entries(project.data_path, INSTRUMENT)}
     assert entries["2025-01"].version == 2
     assert (project.data_path / "candles/alpha/2025-01/v1.parquet").is_file()

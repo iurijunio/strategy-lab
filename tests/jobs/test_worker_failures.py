@@ -207,3 +207,20 @@ def test_worker_refuses_strategy_without_thread_safety_reason(tmp_path, monkeypa
     assert final.failure_code == "strategy_invalid"
     assert "nogil" in (final.failure_message or "")
     assert answer["tasks"][0]["failure_code"] == "strategy_invalid"
+
+
+def test_control_task_cancelled_during_preparation_cancels_task(tmp_path, monkeypatch):
+    from strategy_lab.jobs.state.control import TaskCancelled as ControlTaskCancelled
+
+    project = make_project(tmp_path)
+    task = make_task(project)
+
+    def cancel_prepare(*args, **kwargs):
+        raise ControlTaskCancelled()
+
+    monkeypatch.setattr(runner, "prepare_task", cancel_prepare)
+    answer = run_worker(project.root, stream=Quiet(), signature="sig")
+    final = get_task(project.data_path, task.id)
+    assert final.state == "cancelled"
+    assert final.failure_code is None
+    assert answer["tasks"][0]["state"] == "cancelled"

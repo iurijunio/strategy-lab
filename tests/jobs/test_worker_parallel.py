@@ -67,6 +67,20 @@ def run_parallel_case(tmp_path, max_parallel_jobs, monkeypatch):
 
     monkeypatch.setattr(search_round, "evaluate_test", tracked_evaluate)
     monkeypatch.setattr(loop_module, "run_task", tracked_run_task)
+    pool_creations = {"loop": 0, "search": 0}
+    real_loop_pool = loop_module.ThreadPoolExecutor
+    real_search_pool = search_round.ThreadPoolExecutor
+
+    def track_loop_pool(*args, **kwargs):
+        pool_creations["loop"] += 1
+        return real_loop_pool(*args, **kwargs)
+
+    def track_search_pool(*args, **kwargs):
+        pool_creations["search"] += 1
+        return real_search_pool(*args, **kwargs)
+
+    monkeypatch.setattr(loop_module, "ThreadPoolExecutor", track_loop_pool)
+    monkeypatch.setattr(search_round, "ThreadPoolExecutor", track_search_pool)
     from strategy_lab.jobs.worker import runner as runner_module
 
     original_prepare = runner_module.prepare_task
@@ -90,6 +104,7 @@ def run_parallel_case(tmp_path, max_parallel_jobs, monkeypatch):
     assert counts["max_tests"] == 2
     assert counts["max_tasks"] == max_parallel_jobs
     assert counts["max_prepare"] == 1
+    assert pool_creations == {"loop": 1, "search": 0}
     return project, tasks
 
 

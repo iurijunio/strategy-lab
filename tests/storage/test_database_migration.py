@@ -161,24 +161,29 @@ def test_killed_process_in_migration_leaves_v1_intact(tmp_path):
     folder = tmp_path / "data"
     make_v1(folder)
     script = (
-        "import os, sqlite3, sys\n"
+        "import os, pathlib, sqlite3, sys\n"
         "from strategy_lab.storage import database\n"
-        "connection = sqlite3.connect(sys.argv[1], timeout=30, isolation_level=None)\n"
-        "connection.execute('PRAGMA journal_mode=WAL')\n"
-        "connection.execute('BEGIN IMMEDIATE')\n"
-        "for statement in database.MIGRATIONS[database.SCHEMA_VERSION]:\n"
-        "    connection.execute(statement)\n"
-        "connection.execute(f'PRAGMA user_version = {database.SCHEMA_VERSION}')\n"
-        "os._exit(7)\n"
+        "real_connect = sqlite3.connect\n"
+        "def connect(*args, **kwargs):\n"
+        "    connection = real_connect(*args, **kwargs)\n"
+        "    def trace(sql):\n"
+        "        if 'CREATE TABLE rounds' in sql:\n"
+        "            os._exit(7)\n"
+        "    connection.set_trace_callback(trace)\n"
+        "    return connection\n"
+        "sqlite3.connect = connect\n"
+        "with database.open_database(pathlib.Path(sys.argv[1])):\n"
+        "    pass\n"
     )
     result = subprocess.run(
-        [sys.executable, "-c", script, str(folder / "slab.db")],
+        [sys.executable, "-c", script, str(folder)],
         cwd=ROOT,
         capture_output=True,
         text=True,
         timeout=60,
     )
     assert result.returncode == 7
+    assert result.stderr == ""
     connection = sqlite3.connect(folder / "slab.db")
     try:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
@@ -192,6 +197,7 @@ def test_killed_process_in_migration_leaves_v1_intact(tmp_path):
     finally:
         connection.close()
     assert "tasks" not in tables
+    assert "rounds" not in tables
     with database.open_database(folder) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
         assert connection.execute("SELECT * FROM candle_files").fetchall() == [ROW]

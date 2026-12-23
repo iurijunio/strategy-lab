@@ -22,6 +22,11 @@ from strategy_lab.storage.queue.tasks import (
 RETRY_ATTEMPTS = 100
 WAIT_STOP_STATES = frozenset({"done", "failed", "cancelled", "paused"})
 WAIT_POLL_SECONDS = 0.05
+WAIT_NOTICE_SECONDS = 5.0
+WAIT_NOTICE = (
+    "Task {task_id} is queued and no worker has taken the queue yet."
+    " Run 'slab worker' if you have not started it."
+)
 
 
 def _answer(task: Task) -> dict[str, Any]:
@@ -115,6 +120,8 @@ def wait_job(
     *,
     timeout: float | None = None,
     on_notice: Callable[[str], None] | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     if timeout is not None:
         if not math.isfinite(float(timeout)) or float(timeout) < 0:
@@ -124,10 +131,12 @@ def wait_job(
                 "Pass --timeout with a non-negative number of seconds.",
             )
     data_path = require_data_path(root, task_id)
-    deadline = None if timeout is None else time.monotonic() + float(timeout)
+    deadline = None if timeout is None else clock() + float(timeout)
+    queued_without_worker_since = None
     noticed = False
     while True:
         _, live = recover_before_command(data_path)
+        now = clock()
         task = require_task(data_path, task_id)
         if task.state in WAIT_STOP_STATES:
             return {
@@ -138,18 +147,27 @@ def wait_job(
                 "failure_code": task.failure_code,
                 "failure_message": task.failure_message,
             }
-        if task.state == "queued" and not live and not noticed:
-            noticed = True
-            if on_notice is not None:
-                on_notice(
-                    f"Task {task_id} is queued and no worker is running."
-                    " Run 'slab worker' to start it."
+        if task.state == "queued" and not live:
+            if queued_without_worker_since is None:
+                queued_without_worker_since = now
+            if not noticed and now - queued_without_worker_since >= WAIT_NOTICE_SECONDS:
+                noticed = True
+                if on_notice is not None:
+                    on_notice(WAIT_NOTICE.format(task_id=task_id))
+        else:
+            queued_without_worker_since = None
+        if deadline is not None and now >= deadline:
+            if task.state == "queued" and not live:
+                hint = (
+                    "No worker has taken the queue yet; start 'slab worker' to run"
+                    " queued tasks, or increase --timeout."
                 )
-        if deadline is not None and time.monotonic() >= deadline:
+            else:
+                hint = "Start 'slab worker' to run queued tasks, or increase --timeout."
             raise SlabError(
                 "wait_timeout",
                 f"Task {task_id} is still '{task.state}' after {float(timeout):g} seconds.",
-                "Start 'slab worker' to run queued tasks, or increase --timeout.",
+                hint,
                 details={"state": task.state},
             )
-        time.sleep(WAIT_POLL_SECONDS)
+        sleep(WAIT_POLL_SECONDS)
