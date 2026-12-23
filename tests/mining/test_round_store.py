@@ -88,6 +88,7 @@ def test_run_and_store_matches_chunks_lines_and_summary(tmp_path):
     assert summary.lines == len(expected_lines)
     assert summary.lines_to_scan == sum(line.to_scan for line in expected_lines)
     assert summary.last_find_test == direct.last_find_test
+    assert summary.find_count == direct.find_count
     assert summary.regions_evaluated == direct.regions_evaluated
     assert summary.tests_without_acceptable_region == (
         direct.tests - direct.sharpe_count
@@ -110,6 +111,7 @@ def test_run_and_store_matches_chunks_lines_and_summary(tmp_path):
         "lines_to_scan",
         "elapsed_seconds",
         "last_find_test",
+        "find_count",
         "regions_evaluated",
         "tests_without_acceptable_region",
         "sharpe_count",

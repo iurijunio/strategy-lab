@@ -13,6 +13,23 @@ from strategy_lab.errors import SlabError
 
 def validate_config(name: str, data: Mapping[str, Any], *, file: str) -> BaseModel:
     model_cls = model_for(name)
+    _check_fields(model_cls, data, file=file)
+    pre_validate_config(name, dict(data), file=file)
+    model = _validate_model(model_cls, data, file=file)
+    post_validate_config(name, model, dict(data), file=file)
+    return model
+
+
+def validate_model_values(
+    model_cls: type[BaseModel], data: Mapping[str, Any], *, file: str
+) -> BaseModel:
+    _check_fields(model_cls, data, file=file)
+    return _validate_model(model_cls, data, file=file)
+
+
+def _check_fields(
+    model_cls: type[BaseModel], data: Mapping[str, Any], *, file: str
+) -> None:
     known = model_cls.model_fields
     for key in data:
         if key not in known:
@@ -32,7 +49,12 @@ def validate_config(name: str, data: Mapping[str, Any], *, file: str) -> BaseMod
                 file=file,
                 field=field,
             )
-    pre_validate_config(name, dict(data), file=file)
+
+
+def _validate_model(
+    model_cls: type[BaseModel], data: Mapping[str, Any], *, file: str
+) -> BaseModel:
+    known = model_cls.model_fields
     try:
         model = model_cls.model_validate(dict(data))
     except ValidationError as exc:
@@ -46,7 +68,6 @@ def validate_config(name: str, data: Mapping[str, Any], *, file: str) -> BaseMod
             file=file,
             field=field,
         ) from None
-    post_validate_config(name, model, dict(data), file=file)
     return model
 
 
@@ -64,17 +85,20 @@ def validate_user_data(
 
 def _error_field(loc, error_type: str) -> str | None:
     parts = [
-        str(part)
-        for part in loc
-        if not isinstance(part, int) and str(part) != "[key]"
+        str(part) for part in loc if not isinstance(part, int) and str(part) != "[key]"
     ]
-    if len(parts) > 1 and error_type.endswith("_type") and parts[-1] in {
-        "int",
-        "float",
-        "str",
-        "bool",
-        "none",
-    }:
+    if (
+        len(parts) > 1
+        and error_type.endswith("_type")
+        and parts[-1]
+        in {
+            "int",
+            "float",
+            "str",
+            "bool",
+            "none",
+        }
+    ):
         parts = parts[:-1]
     if not parts:
         return None

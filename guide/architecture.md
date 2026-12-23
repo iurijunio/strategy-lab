@@ -9,7 +9,8 @@
 | `src/strategy_lab/config/` | reading, checking and saving configuration |
 | `src/strategy_lab/importing/` | source snapshot, copy, validation and import steps |
 | `src/strategy_lab/storage/` | SQLite database, catalog, checked reading and candle maintenance |
-| `src/strategy_lab/platform/` | everything that depends on the operating system |
+| `src/strategy_lab/platform/` | everything that depends on the operating system: hardware memory and cores, data path, file lock, links and SQLite |
+| `src/strategy_lab/jobs/` | queued task preparation, worker lock and crash recovery, round runner, screen |
 | `configs/defaults/` | factory values |
 | `data/source/WIN_N/` | WIN one-minute candles, one Parquet file per year, versioned in git |
 | `data/` (the rest) | databases and working files of each device, out of git |

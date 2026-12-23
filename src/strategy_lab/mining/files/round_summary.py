@@ -14,6 +14,7 @@ class RoundSummary:
     lines_to_scan: int
     elapsed_seconds: float
     last_find_test: int | None
+    find_count: int
     regions_evaluated: int
     tests_without_acceptable_region: int
     sharpe_count: int
@@ -44,6 +45,7 @@ def build_summary(result, lines):
         last_find_test=(
             None if result.last_find_test is None else int(result.last_find_test)
         ),
+        find_count=int(result.find_count),
         regions_evaluated=int(result.regions_evaluated),
         tests_without_acceptable_region=int(result.tests - result.sharpe_count),
         sharpe_count=int(result.sharpe_count),

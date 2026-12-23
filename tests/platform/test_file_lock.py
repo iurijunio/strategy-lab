@@ -72,6 +72,21 @@ def test_lock_acquires_and_releases(tmp_path):
         pass
 
 
+def test_custom_code_and_hint_are_used(tmp_path):
+    lock = tmp_path / "worker.lock"
+    ready = tmp_path / "ready"
+    process = _start_holder(lock, ready)
+    try:
+        _wait_ready(process, ready)
+        with pytest.raises(SlabError) as exc_info:
+            with file_lock(lock, code="worker_running", hint="Custom hint."):
+                pass
+        assert exc_info.value.code == "worker_running"
+        assert exc_info.value.hint == "Custom hint."
+    finally:
+        _stop(process)
+
+
 def test_lock_released_after_body_raises(tmp_path):
     lock = tmp_path / "import.lock"
     with pytest.raises(RuntimeError):

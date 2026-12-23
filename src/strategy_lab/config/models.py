@@ -1,7 +1,11 @@
+import re
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from strategy_lab.config.ranges import BareRange, FullRange
 from trading_core.instruments.model import Instrument
+
+FRACTION_PATTERN = re.compile(r"[0-9]+/[0-9]+")
 
 
 class DeviceConfig(BaseModel):
@@ -14,7 +18,7 @@ class DeviceConfig(BaseModel):
     )
     max_memory_mb: int = Field(
         ge=1,
-        description="Maximum memory, in megabytes, available to the program.",
+        description="Maximum memory, in megabytes (1 MB = 1024 * 1024 bytes), available to the program.",
         examples=[2048],
     )
     data_path: str = Field(
@@ -28,7 +32,7 @@ class DeviceConfig(BaseModel):
     )
     signal_cache_mb: int = Field(
         ge=0,
-        description="Memory, in megabytes, allowed for reusing computed signals.",
+        description="Memory, in megabytes (1 MB = 1024 * 1024 bytes), allowed for reusing computed signals.",
         examples=[128],
     )
 
@@ -37,6 +41,40 @@ class DeviceConfig(BaseModel):
     def data_path_not_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("must contain at least one non-whitespace character")
+        return value
+
+
+class DeviceAutoConfig(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+
+    cores_fraction: str = Field(
+        description="Fraction of available processor cores used to create configs/device.json, written as numerator/denominator.",
+        examples=["2/3"],
+    )
+    memory_fraction: str = Field(
+        description="Fraction of total RAM used to create max_memory_mb, written as numerator/denominator.",
+        examples=["1/4"],
+    )
+    min_cores: int = Field(
+        ge=1,
+        description="Smallest cores value written when creating configs/device.json.",
+        examples=[1],
+    )
+    min_memory_mb: int = Field(
+        ge=1,
+        description="Smallest max_memory_mb value written when creating configs/device.json; 1 MB = 1024 * 1024 bytes.",
+        examples=[1024],
+    )
+
+    @field_validator("cores_fraction", "memory_fraction")
+    @classmethod
+    def fraction_valid(cls, value: str) -> str:
+        message = "must be a positive fraction written as numerator/denominator"
+        if FRACTION_PATTERN.fullmatch(value) is None:
+            raise ValueError(message)
+        numerator, denominator = (int(part) for part in value.split("/"))
+        if numerator <= 0 or denominator <= 0:
+            raise ValueError(message)
         return value
 
 

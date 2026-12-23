@@ -34,6 +34,14 @@ def test_device_new_factory_values():
     assert loaded.fields["cores"].origin == "factory"
 
 
+def test_device_memory_descriptions_state_binary_megabyte():
+    from strategy_lab.config.models import DeviceConfig
+
+    for field in ("max_memory_mb", "signal_cache_mb"):
+        description = DeviceConfig.model_fields[field].description
+        assert "1024 * 1024" in description
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -54,7 +62,9 @@ def test_device_new_values_refused(tmp_path, field, value):
         load_config(root, "device")
     error = info.value
     assert (error.code, error.file, error.field) == (
-        "config_invalid_value", USER_FILE, field
+        "config_invalid_value",
+        USER_FILE,
+        field,
     )
     assert error.message and error.hint
 

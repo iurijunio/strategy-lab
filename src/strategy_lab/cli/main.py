@@ -9,6 +9,7 @@ from strategy_lab.cli.candles_command import run_candles
 from strategy_lab.cli.config_commands import run_config
 from strategy_lab.cli.doctor_command import run_doctor
 from strategy_lab.cli.search_command import run_search
+from strategy_lab.cli.worker_command import run_worker_command
 from strategy_lab.config.paths import project_root
 from strategy_lab.errors import SlabError
 
@@ -174,6 +175,12 @@ def _build_parser() -> ArgumentParser:
     search_plan.add_argument("strategy", help="Strategy name.")
     search_plan.add_argument("instrument", help="Instrument name.")
     search_plan.set_defaults(handler=run_search)
+    worker = commands.add_parser(
+        "worker",
+        help="Run the job queue until it is empty.",
+        description="Run queued tasks on this device, one worker per device.",
+    )
+    worker.set_defaults(handler=run_worker_command)
     return parser
 
 

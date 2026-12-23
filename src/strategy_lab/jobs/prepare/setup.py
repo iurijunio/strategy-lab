@@ -1,0 +1,105 @@
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from strategy_lab import strategies as strategy_registry
+from strategy_lab.config.load import load_config
+from strategy_lab.errors import SlabError
+from strategy_lab.jobs.prepare.configuration import (
+    JobPlan,
+    configuration_snapshot,
+    job_plan,
+)
+from strategy_lab.jobs.prepare.import_guard import ImportWarning, import_if_due
+from strategy_lab.storage.candles.pins import pin_task_candles
+from strategy_lab.storage.queue.errors import task_not_found
+from strategy_lab.storage.queue.models import Task
+from strategy_lab.storage.queue.tasks import get_task, update_task
+from trading_core.contracts.errors import ContractError
+from trading_core.engine.function_check import check_signal
+
+
+@dataclass(frozen=True, slots=True)
+class TaskSetup:
+    task: Task
+    job: JobPlan
+    warnings: tuple[ImportWarning, ...]
+
+
+def prepare_task(
+    root: Path,
+    data_path: Path,
+    task_id: int,
+    current_signature: str,
+    *,
+    checkpoint=None,
+    now: datetime | None = None,
+    on_warning=None,
+) -> TaskSetup:
+    task = get_task(data_path, task_id)
+    if task is None:
+        raise task_not_found(task_id)
+    if task.code_signature is not None and task.code_signature != current_signature:
+        raise SlabError(
+            "code_changed",
+            f"Task {task_id} started with a different code version.",
+            "Start a new task; only tasks started with the current code can be resumed.",
+        )
+    if task.configuration is not None:
+        job = job_plan(task.configuration, task.strategy, task.instrument)
+        return TaskSetup(task=task, job=job, warnings=())
+    check = checkpoint if checkpoint is not None else _no_checkpoint
+    check()
+    instrument_loaded = load_config(root, f"instruments/{task.instrument}")
+    sheet = instrument_loaded.model
+    warning = import_if_due(
+        data_path,
+        root,
+        task.instrument,
+        sheet,
+        now=now,
+    )
+    warnings = () if warning is None else (warning,)
+    if warning is not None and on_warning is not None:
+        on_warning(warning)
+    check()
+    strategy = strategy_registry.get_strategy(task.strategy)
+    try:
+        check_signal(strategy)
+    except ContractError as exc:
+        raise SlabError(
+            "strategy_invalid",
+            f"Strategy '{task.strategy}' cannot run: {exc}.",
+            "Fix the strategy signal to compile with nopython and nogil, "
+            "without parallel, fastmath, disk cache or Python callbacks.",
+        ) from None
+    pin_task_candles(data_path, task.id, sheet.holdout_months)
+    strategy_loaded = load_config(root, f"strategies/{task.strategy}")
+    search_loaded = load_config(root, "search")
+    snapshot = configuration_snapshot(
+        strategy_loaded.model,
+        search_loaded.model,
+        sheet,
+    )
+    job = job_plan(snapshot, task.strategy, task.instrument)
+    result_folder = f"tasks/{task.id}"
+    updated = update_task(
+        data_path,
+        task.id,
+        configuration=snapshot,
+        code_signature=current_signature,
+        total_rounds=len(job.plan.rounds),
+        result_folder=result_folder,
+    )
+    if updated is None:
+        raise task_not_found(task.id)
+    (data_path / result_folder).mkdir(parents=True, exist_ok=True)
+    saved = get_task(data_path, task.id)
+    if saved is None:
+        raise task_not_found(task.id)
+    saved_job = job_plan(saved.configuration, saved.strategy, saved.instrument)
+    return TaskSetup(task=saved, job=saved_job, warnings=warnings)
+
+
+def _no_checkpoint():
+    return None

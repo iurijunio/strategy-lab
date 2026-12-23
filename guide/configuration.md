@@ -11,6 +11,7 @@ Limits and choices live in JSON files, never in code.
 - One invalid value refuses the whole file, before anything runs. A refused `set` leaves the file untouched.
 - Overrides merge by key: changing one timeframe or parameter keeps the other factory values. A range is replaced whole, and lists are replaced whole.
 - A dotted path selects a nested value, for example `instruments.win.channel_period.M1`. Lists and ranges are written as JSON on the command line.
+- Memory values in megabytes always mean `1024 * 1024` bytes, in configuration fields, descriptions and messages.
 
 ## Change a value
 
@@ -32,12 +33,21 @@ Limits of the machine. `configs/device.json` stays out of git, because each devi
 | Field | Factory | Accepts |
 |---|---|---|
 | `max_parallel_jobs` | 1 | integer, 1 or more: jobs running at the same time |
-| `max_memory_mb` | 1024 | integer, 1 or more: memory available to the program, in megabytes |
+| `max_memory_mb` | 1024 | integer, 1 or more: memory available to the program, in megabytes (`1024 * 1024` bytes) |
 | `data_path` | `data` | non-empty text: folder for candles and databases; a relative path starts at the project root |
 | `cores` | 1 | integer, 1 or more: processor cores the automatic search may use |
-| `signal_cache_mb` | 128 | integer, 0 or more: memory, in megabytes, allowed for reusing computed signals |
+| `signal_cache_mb` | 128 | integer, 0 or more: memory, in megabytes (`1024 * 1024` bytes), allowed for reusing computed signals |
 
 On Linux, `data_path` is refused inside `/sdcard` and `/storage`, because Android shared folders do not guarantee file locks.
+
+When `configs/device.json` is missing, `slab doctor` and `slab worker` create it with only `cores` and `max_memory_mb`, calculated for the device. Each field's fraction and minimum live in `configs/defaults/device_auto.json`, never in code:
+
+- `cores_fraction`: factory `2/3`, fraction of the cores available to the process, rounded down.
+- `memory_fraction`: factory `1/4`, fraction of the total RAM, rounded down and converted to megabytes.
+- `min_cores`: factory 1, smallest written `cores`.
+- `min_memory_mb`: factory 1024, smallest written `max_memory_mb`.
+
+Creation is exclusive: two processes at once never overwrite each other, and a half-written file is never left. The lock file is `configs/instruments/.device.lock`, inside the git-ignored `configs/instruments/` folder; a process that finds it held waits briefly and then sees the finished file. The temporary file and replacement are in `configs/`. An existing `configs/device.json` is never changed by the program, even when it is broken, empty or partial. The other fields keep coming from `configs/defaults/device.json`.
 
 ## `import`
 

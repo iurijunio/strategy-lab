@@ -35,7 +35,6 @@ def _evaluate(prepared, positions, pool):
     except BaseException:
         for future in futures:
             future.cancel()
-        pool.shutdown(wait=True, cancel_futures=True)
         raise
 
 
@@ -104,6 +103,7 @@ def run_round(
     main_parameters=(),
     on_batch=None,
     on_good_regions=None,
+    pool=None,
 ):
     if type(cores) is not int or cores < 1:
         raise ValueError("cores must be an integer one or more")
@@ -128,7 +128,9 @@ def run_round(
         guided = build_guided(prepared, search, main_parameters=main_parameters)
         layout = guided.layout
     state = RoundState(prepared, search, layout, tracker)
-    pool = ThreadPoolExecutor(max_workers=cores) if cores > 1 else None
+    external_pool = pool is not None
+    if pool is None and cores > 1:
+        pool = ThreadPoolExecutor(max_workers=cores)
     try:
         if guided is None:
             _exhaustive_loop(state, pool, on_good_regions, on_batch)
@@ -163,5 +165,5 @@ def run_round(
             elapsed_seconds=time.perf_counter() - started,
         )
     finally:
-        if pool is not None:
+        if not external_pool and pool is not None:
             pool.shutdown(wait=True, cancel_futures=True)

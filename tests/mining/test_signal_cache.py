@@ -166,6 +166,12 @@ def check_equal(result, expected, own_exit):
         assert result.exit_short is None
 
 
+def test_signal_cache_from_megabytes_uses_1024_times_1024_bytes():
+    assert SignalCache.from_megabytes(0).limit_bytes == 0
+    assert SignalCache.from_megabytes(1).limit_bytes == 1024 * 1024
+    assert SignalCache.from_megabytes(128).limit_bytes == 128 * 1024 * 1024
+
+
 @pytest.mark.parametrize("timeframe", [1, 5])
 @pytest.mark.parametrize("level", [1, 2])
 def test_signals_equal_compute_signals(timeframe, level):

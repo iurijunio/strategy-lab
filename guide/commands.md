@@ -27,12 +27,13 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab config reset <name>` | deletes the user file, so everything returns to factory |
 | `slab config schema <name>` | shows the JSON Schema of the file |
 | `slab config create strategies/<strategy> --instrument <asset> --from <asset>` | copies the origin ranges into the user file for a new asset and warns that values in points need review |
-| `slab doctor` | checks SQLite, the data folder and safe concurrent writing on this device |
+| `slab doctor` | creates `configs/device.json` when missing, checks SQLite, the data folder and safe concurrent writing, and shows the device hardware and values in use |
 | `slab candles import <instrument>` | imports the missing source candles and reports how many were added or corrected |
 | `slab candles list` | shows, per instrument, candle count, first and last candle, holdout months, cut date and any error |
 | `slab candles verify <instrument>` | rereads every stored file under the import lock and checks count and signature |
 | `slab candles delete <instrument>` | deletes the stored candles of one instrument from the project; the source never changes |
 | `slab search plan <strategy> <instrument>` | shows search rounds, their options and combination counts without running |
+| `slab worker` | runs queued tasks on this device, one worker per device, until the queue is empty |
 
 ## Config
 
@@ -47,6 +48,21 @@ Configuration names include `device`, `import`, `search`, `instruments/<name>` a
 ```json
 {"name": "strategies/channel_breakout", "fields": {"instruments": {"value": {"alpha": {"size": {"default": {"from": 5, "to": 400, "step": "10%", "test_zero": false}}}}}}, "warning": "Ranges in points come from the origin instrument and need review for the new instrument."}
 ```
+
+## Doctor
+
+`slab doctor` creates `configs/device.json` when it is missing and checks SQLite, the data folder and safe concurrent writing. The answer shows:
+
+- `available_cores`: cores available to the process.
+- `total_memory_mb`: total RAM in megabytes, where 1 MB means `1024 * 1024` bytes.
+- `device_created`: `true` only when this run created `configs/device.json`.
+- `device`: every field of `device` in use, with `value` and `origin` (`user` or `factory`).
+
+```json
+{"status": "ok", "python": "3.13.18", "sqlite": "3.55.0", "data_path": "C:/project/data", "wal": "ok", "available_cores": 8, "total_memory_mb": 16384, "device_created": true, "device": {"max_parallel_jobs": {"value": 1, "origin": "factory"}, "max_memory_mb": {"value": 4096, "origin": "user"}, "data_path": {"value": "data", "origin": "factory"}, "cores": {"value": 5, "origin": "user"}, "signal_cache_mb": {"value": 128, "origin": "factory"}}}
+```
+
+An existing `configs/device.json` is never changed by `slab doctor`, byte for byte, even when it is broken, empty or partial. A broken file still fails with its configuration error.
 
 ## Candles
 
@@ -86,6 +102,21 @@ A round fixes timeframe, direction, stop type, target type and exit mode. `remov
 
 A configuration problem returns `config_invalid_value` with the `file`, `field` and a hint. A missing instrument sheet returns `instrument_not_found`; a missing strategy returns `strategy_not_found`.
 
+## Worker
+
+`slab worker` runs queued tasks in arrival order until the queue is empty and nothing is running. New tasks queued while it runs are taken too. It holds `worker.lock` inside `data_path`; a second worker on the same data folder is refused with `worker_running`. A short retry covers a brief holder. When it opens, it moves tasks left `running` by a dead worker to `failed` (`worker_crashed`), or to `cancelled` when a cancel was pending, and removes round temporary files.
+
+- Only when stderr is a terminal, it draws one block updated in place: task, strategy, instrument, state, result folder and size, memory used against `max_memory_mb`, current and total rounds, elapsed time and estimate, tests against the ceiling, new finds with the minimum FR, last rounds and warnings. Elapsed and estimate sum finished round times, so a pause does not count; without a finished round the estimate says `not available yet`.
+- The answer on stdout is JSON. Warnings from failed imports appear there and on the screen. Without stored candles, the failed import fails the task.
+- The first start of a task imports candles if not yet imported on the instrument's local day, checks the strategy, pins candles and cut, then saves the configuration copy, code signature, total rounds and result folder. A warning from a failed import goes on and the search uses stored candles. The import day is recorded in `data_path/import_days/<instrument>.txt`.
+- A round is recorded only after its two files and the SQLite record. Resuming a paused or failed task keeps finished rounds and redoes only the interrupted one; there is no new import or configuration.
+- A task above `max_memory_mb` makes the task started last fail with `memory_limit` and release its memory. If the process is still above with nothing running, the worker stops with `memory_limit` and leaves queued tasks queued.
+- Ctrl+C stops coordinators at the next batch, fails running tasks with `worker_interrupted` and leaves no partial file.
+
+```json
+{"status": "ok", "tasks": [{"id": 1, "state": "done", "failure_code": null, "failure_message": null}], "warnings": [{"task_id": 1, "code": "source_not_found", "message": "Source folder was not found."}]}
+```
+
 ## Error codes
 
 | Code | Meaning | What to do |
@@ -102,6 +133,7 @@ A configuration problem returns `config_invalid_value` with the `file`, `field` 
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |
 | `wal_unavailable` | the data folder does not support safe concurrent writing, or the database stayed locked for too long | move `data_path` to a local disk; on Android, to the Linux home; close other programs using the database |
 | `data_path_unusable` | the data folder cannot be created or written, or a stored candle folder is a link | fix the permission, change `data_path`, or remove the link and import again |
+| `device_config_busy` | another process held the device configuration lock too long | wait for it to finish and run the command again |
 | `import_running` | another import is running on this device | wait for it to finish and run the command again |
 | `device_clock_behind` | the device date is on or before the last stored candle day | fix the device date and time, or, if the candles were imported with a wrong clock, delete them and import again |
 | `source_not_found` | the source path, instrument folder or Parquet files were not found | check `source_path` in `configs/import.json` and the source files |
@@ -118,4 +150,10 @@ A configuration problem returns `config_invalid_value` with the `file`, `field` 
 | `round_file_not_found` | a stored round file is missing | run the round again to store its files |
 | `round_file_corrupted` | a stored round file is truncated, foreign or has the wrong layout | delete the round files and run the round again |
 | `round_format_unsupported` | the stored round uses another format version | use the program version that wrote the round |
+| `worker_running` | another worker holds `worker.lock` for this data folder | wait for it to finish and run `slab worker` again |
+| `worker_crashed` | a task was left running when its worker process ended | resume the task to redo only the interrupted round |
+| `worker_interrupted` | the worker was stopped by Ctrl+C | start the worker again and resume the failed task |
+| `code_changed` | the code signature differs from the one saved when the task started | start a new task; results from different code versions are not mixed |
+| `task_state_invalid` | the task is not in a state that allows the action | wait for it to finish or choose a paused or failed task |
+| `memory_limit` | process memory passed `max_memory_mb` | raise `max_memory_mb` in `configs/device.json` or run fewer tasks |
 | `internal_error` | unexpected failure | report the command and the full answer |

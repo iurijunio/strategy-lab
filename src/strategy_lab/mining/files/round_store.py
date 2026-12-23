@@ -13,6 +13,8 @@ def run_and_store_round(
     cores=1,
     main_parameters=(),
     on_batch=None,
+    pool=None,
+    before_commit=None,
 ):
     writer = RoundWriter(folder, prepared.round_item, prepared.weekdays)
     try:
@@ -23,10 +25,14 @@ def run_and_store_round(
             main_parameters=main_parameters,
             on_batch=on_batch,
             on_good_regions=writer.on_good_regions,
+            pool=pool,
         )
         if result.end_reason == END_STOPPED_BY_CALLER:
             writer.abort()
             return build_summary(result, ())
+        if before_commit is not None and not before_commit(result):
+            writer.abort()
+            return None
         prepared.signal_cache.clear()
         batch = writer.collect_batch()
         lines = build_lines(
@@ -43,3 +49,5 @@ def run_and_store_round(
     except BaseException:
         writer.abort()
         raise
+    finally:
+        prepared.signal_cache.clear()

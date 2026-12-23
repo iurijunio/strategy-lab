@@ -169,6 +169,25 @@ def change_state(
             return cursor.rowcount == 1
 
 
+def cancel_running_if_pending(
+    data_path: Path,
+    task_id: int,
+    *,
+    now: str | None = None,
+) -> bool:
+    timestamp = now or now_iso()
+    with open_database(data_path) as connection:
+        with write_transaction(connection) as transaction:
+            cursor = transaction.execute(
+                "UPDATE tasks SET state = 'cancelled', finished_at = ?, "
+                "failure_code = NULL, failure_message = NULL, pending_request = NULL "
+                "WHERE id = ? AND state = 'running' AND pending_request = 'cancel' "
+                "RETURNING id",
+                (timestamp, task_id),
+            )
+            return cursor.fetchone() is not None
+
+
 def request_task_action(
     data_path: Path,
     task_id: int,

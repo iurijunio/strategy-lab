@@ -30,16 +30,18 @@ else:
 
 
 @contextmanager
-def file_lock(path: Path) -> Iterator[None]:
+def file_lock(
+    path: Path, code: str = "import_running", hint: str = LOCKED_HINT
+) -> Iterator[None]:
     handle = open(path, "a+b")
     try:
         try:
             _acquire(handle)
         except (BlockingIOError, PermissionError) as exc:
             raise SlabError(
-                "import_running",
+                code,
                 f"Lock file {path} is held by another process",
-                LOCKED_HINT,
+                hint,
             ) from exc
         try:
             yield
