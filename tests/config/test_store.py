@@ -14,7 +14,7 @@ FACTORY = {
     "max_memory_mb": 1024,
     "data_path": "data",
     "cores": 1,
-    "signal_cache_mb": 256,
+    "signal_cache_mb": 128,
 }
 USER_FILE = "configs/device.json"
 BASE_USER = b'{\n  "max_parallel_jobs": 4\n}\n'

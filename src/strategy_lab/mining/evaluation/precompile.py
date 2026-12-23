@@ -9,6 +9,7 @@ def _array(dtype, ndim=1):
 
 
 I1 = _array(types.int64)
+I32_1 = _array(types.int32)
 I2 = _array(types.int64, 2)
 F1 = _array(types.float64)
 F2 = _array(types.float64, 2)
@@ -28,8 +29,8 @@ def _fast_run_signature():
         B1,
         I1,
         I1,
-        I1,
-        I1,
+        I32_1,
+        I32_1,
         I1,
         I1,
         I1,

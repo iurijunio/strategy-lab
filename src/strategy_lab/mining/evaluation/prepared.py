@@ -14,7 +14,11 @@ from trading_core.contracts.errors import ContractError
 from trading_core.contracts.strategy import Strategy
 from trading_core.engine.fast import FastMarket, market_from_arrays
 from trading_core.engine.regions_inputs import RegionMarket
-from trading_core.engine.regions_grid import RegionGrid, prepare_grid
+from trading_core.engine.regions_grid import (
+    RegionGrid,
+    prepare_bars,
+    prepare_grid,
+)
 from trading_core.engine.timeframe import check_sorted_ts, resample
 from trading_core.instruments.model import Instrument
 
@@ -96,6 +100,35 @@ def _window_starts(round_item):
     return starts
 
 
+def _resampled(ts, open_, high_, low_, close_, volume_, timeframe, days, minutes):
+    if timeframe == 1:
+        identity = ts.shape[0] < 2 or bool(
+            np.all((days[1:] != days[:-1]) | (minutes[1:] != minutes[:-1]))
+        )
+        if identity:
+            return ResampledCandles(
+                timeframe=1,
+                count=int(ts.shape[0]),
+                open=open_,
+                high=high_,
+                low=low_,
+                close=close_,
+                volume=volume_,
+                last=np.arange(ts.shape[0], dtype=np.int64),
+            )
+    grouped, last = resample(ts, open_, high_, low_, close_, volume_, timeframe)
+    return ResampledCandles(
+        timeframe=timeframe,
+        count=int(ts.shape[0]),
+        open=np.ascontiguousarray(grouped["open"], dtype=np.int64),
+        high=np.ascontiguousarray(grouped["high"], dtype=np.int64),
+        low=np.ascontiguousarray(grouped["low"], dtype=np.int64),
+        close=np.ascontiguousarray(grouped["close"], dtype=np.int64),
+        volume=np.ascontiguousarray(grouped["volume"], dtype=np.int64),
+        last=np.ascontiguousarray(last, dtype=np.int64),
+    )
+
+
 def prepare_round(
     candles: Candles,
     strategy: Strategy,
@@ -117,16 +150,8 @@ def prepare_round(
     timeframe = _timeframe_minutes(round_item.timeframe)
     days = ts.astype("datetime64[D]").astype(np.int64)
     minutes = ts.astype("datetime64[m]").astype(np.int64) % 1440
-    grouped, last = resample(ts, open_, high_, low_, close_, volume_, timeframe)
-    resampled = ResampledCandles(
-        timeframe=timeframe,
-        count=int(ts.shape[0]),
-        open=np.ascontiguousarray(grouped["open"], dtype=np.int64),
-        high=np.ascontiguousarray(grouped["high"], dtype=np.int64),
-        low=np.ascontiguousarray(grouped["low"], dtype=np.int64),
-        close=np.ascontiguousarray(grouped["close"], dtype=np.int64),
-        volume=np.ascontiguousarray(grouped["volume"], dtype=np.int64),
-        last=np.ascontiguousarray(last, dtype=np.int64),
+    resampled = _resampled(
+        ts, open_, high_, low_, close_, volume_, timeframe, days, minutes
     )
     fast_market = market_from_arrays(
         open_,
@@ -141,6 +166,7 @@ def prepare_round(
     shared = None
     grids = {}
     sessions = None
+    bars = prepare_bars(ts, close_)
     for start in times:
         grid = prepare_grid(
             ts,
@@ -151,6 +177,7 @@ def prepare_round(
             step=int(time_step_minutes),
             trading_days=weekdays,
             min_weekdays=int(min_weekdays),
+            bars=bars,
         )
         if shared is None:
             shared = {name: getattr(grid, name) for name in SHARED_GRID_FIELDS}

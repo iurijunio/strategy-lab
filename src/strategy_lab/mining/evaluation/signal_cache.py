@@ -52,10 +52,17 @@ def _place_indices(raw, last, warmup, strategy_name):
             strategy=strategy_name,
             field="signal",
         )
+    if last.size and int(last[-1]) > np.iinfo(np.int32).max:
+        raise ContractError(
+            "out_of_range",
+            "signal indices must fit in 32 bits",
+            strategy=strategy_name,
+            field="signal",
+        )
     if warmup > 0:
         values = values.copy()
         values[:warmup] = False
-    return np.ascontiguousarray(last[values], dtype=np.int64)
+    return np.ascontiguousarray(last[values], dtype=np.int32)
 
 
 def compute_compact_signals(strategy, resolved, resampled, instrument):
@@ -70,7 +77,7 @@ def compute_compact_signals(strategy, resolved, resampled, instrument):
             field="warmup",
         )
     if resampled.count == 0:
-        empty = np.empty(0, dtype=np.int64)
+        empty = np.empty(0, dtype=np.int32)
         if strategy.own_exit:
             return SignalSet(empty, empty.copy(), empty.copy(), empty.copy())
         return SignalSet(empty, empty.copy())

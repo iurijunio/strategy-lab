@@ -51,6 +51,27 @@ def trade_grid(ts, closes, **overrides):
     return prepare_grid(ts, np.asarray(closes, dtype=np.int64), **values)
 
 
+def test_evaluate_regions_returns_grid_pair_arrays_read_only():
+    ts = make_ts(["2026-03-02"] * 2, [0, 10])
+    grid = trade_grid(ts, [100, 110])
+    market = make_market()
+    results = evaluate_regions(
+        grid,
+        market,
+        np.array([0]),
+        np.array([1]),
+        np.array([1]),
+        np.array([100]),
+        np.array([110]),
+    )
+    for name in ("pair_end", "pair_close"):
+        result = getattr(results, name)
+        assert result is getattr(grid, name)
+        assert not result.flags.writeable
+        with pytest.raises(ValueError):
+            result[0] = 0
+
+
 def test_region_below_minimum_is_marked():
     ts = make_ts(["2026-03-02", "2026-03-03"], [0, 0])
     grid = trade_grid(

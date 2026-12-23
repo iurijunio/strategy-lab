@@ -58,7 +58,7 @@ def test_prepare_round_shares_each_grid_right_after_building(monkeypatch):
         signal_cache=SignalCache(0),
     )
     assert len(refs) == 3
-    assert alive == [0, 1, 1]
+    assert alive == [0, 1, 2]
     grids = list(prepared.grids.values())
     assert len(grids) == 3
     for name in SHARED_GRID_FIELDS:
@@ -75,3 +75,28 @@ def test_prepare_round_shares_each_grid_right_after_building(monkeypatch):
         assert not np.shares_memory(getattr(grids[0], name), getattr(grids[1], name)), (
             name
         )
+
+
+def test_prepare_round_prepares_bars_once(monkeypatch):
+    calls = []
+    original = getattr(prepared_module, "prepare_bars", None)
+
+    def spy(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(prepared_module, "prepare_bars", spy, raising=False)
+    prepare_round(
+        probe_candles(),
+        probe_strategy(),
+        three_start_round(),
+        probe_instrument(),
+        weekdays=(1, 2, 3, 4, 5),
+        last_entry_time=630,
+        forced_close_time=630,
+        time_step_minutes=30,
+        min_weekdays=1,
+        good_region_min_trades=1,
+        signal_cache=SignalCache(0),
+    )
+    assert len(calls) == 1

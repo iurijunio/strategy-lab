@@ -15,7 +15,7 @@ FACTORY = {
     "max_memory_mb": 1024,
     "data_path": "data",
     "cores": 1,
-    "signal_cache_mb": 256,
+    "signal_cache_mb": 128,
 }
 DEVICE = dict(FACTORY)
 IMPORT = {"source_path": "data/source"}

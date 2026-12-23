@@ -35,7 +35,7 @@ Limits of the machine. `configs/device.json` stays out of git, because each devi
 | `max_memory_mb` | 1024 | integer, 1 or more: memory available to the program, in megabytes |
 | `data_path` | `data` | non-empty text: folder for candles and databases; a relative path starts at the project root |
 | `cores` | 1 | integer, 1 or more: processor cores the automatic search may use |
-| `signal_cache_mb` | 256 | integer, 0 or more: memory, in megabytes, allowed for reusing computed signals |
+| `signal_cache_mb` | 128 | integer, 0 or more: memory, in megabytes, allowed for reusing computed signals |
 
 On Linux, `data_path` is refused inside `/sdcard` and `/storage`, because Android shared folders do not guarantee file locks.
 

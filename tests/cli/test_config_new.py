@@ -8,7 +8,7 @@ DEVICE = {
     "max_memory_mb": 1024,
     "data_path": "data",
     "cores": 1,
-    "signal_cache_mb": 256,
+    "signal_cache_mb": 128,
 }
 STRATEGY_NAME = "strategies/channel_breakout"
 USER_FILE = "configs/strategies/channel_breakout.json"

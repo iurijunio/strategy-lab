@@ -113,19 +113,21 @@ def _candidate_entries(indices, allowed, market, start, end):
     if not allowed or indices.size == 0:
         return np.empty(0, dtype=np.int64)
     count = market.day_id.shape[0]
-    indices = np.asarray(indices, dtype=np.int64)
+    indices = np.asarray(indices)
     valid = (indices >= 0) & (indices + 1 < count)
     if not bool(np.any(valid)):
         return np.empty(0, dtype=np.int64)
-    signal_bars = indices[valid]
+    signal_bars = indices[valid].astype(np.int64, copy=False)
     entry_bars = signal_bars + 1
+    signal_minute = market.minute[signal_bars]
+    entry_minute = market.minute[entry_bars]
     mask = (
         market.day_ok[signal_bars]
-        & (market.minute[signal_bars] >= start)
-        & (market.minute[signal_bars] <= end)
+        & (signal_minute >= start)
+        & (signal_minute <= end)
         & market.day_ok[entry_bars]
-        & (market.minute[entry_bars] >= start)
-        & (market.minute[entry_bars] <= end)
+        & (entry_minute >= start)
+        & (entry_minute <= end)
         & (market.day_id[entry_bars] == market.day_id[signal_bars])
     )
     return np.ascontiguousarray(entry_bars[mask], dtype=np.int64)
@@ -182,7 +184,7 @@ def build_plan(signals, market, rules, instrument, *, candidates=None):
         exit_short = signal_set.exit_short
         reverse = False
     elif mode == "no_signal_exit":
-        empty = np.empty(0, dtype=np.int64)
+        empty = np.empty(0, dtype=np.int32)
         exit_long = empty
         exit_short = empty.copy()
         reverse = False

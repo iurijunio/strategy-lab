@@ -19,7 +19,7 @@ FACTORY = {
     "max_memory_mb": 1024,
     "data_path": "data",
     "cores": 1,
-    "signal_cache_mb": 256,
+    "signal_cache_mb": 128,
 }
 FACTORY_FILE = "configs/defaults/device.json"
 USER_FILE = "configs/device.json"
@@ -147,7 +147,7 @@ def test_missing_or_empty_user_uses_factory(tmp_path, user):
     assert loaded.model.max_memory_mb == 1024
     assert loaded.model.data_path == "data"
     assert loaded.model.cores == 1
-    assert loaded.model.signal_cache_mb == 256
+    assert loaded.model.signal_cache_mb == 128
 
 
 def test_user_values_override_with_origin(tmp_path):

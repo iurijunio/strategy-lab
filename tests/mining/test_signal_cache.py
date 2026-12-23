@@ -11,6 +11,7 @@ from strategy_lab.mining.evaluation.signal_cache import (
     signal_bytes,
 )
 from trading_core.candles.model import Candles
+from trading_core.contracts.errors import ContractError
 from trading_core.contracts.params import ParamSpec
 from trading_core.contracts.strategy import Strategy
 from trading_core.engine.fast import SignalSet
@@ -146,11 +147,13 @@ def resampled_from(candles, timeframe):
 def check_equal(result, expected, own_exit):
     assert np.array_equal(result.entry_long, np.flatnonzero(expected.entry_long))
     assert np.array_equal(result.entry_short, np.flatnonzero(expected.entry_short))
-    assert result.entry_long.dtype == np.int64
-    assert result.entry_short.dtype == np.int64
+    assert result.entry_long.dtype == np.int32
+    assert result.entry_short.dtype == np.int32
     if own_exit:
         assert np.array_equal(result.exit_long, np.flatnonzero(expected.exit_long))
         assert np.array_equal(result.exit_short, np.flatnonzero(expected.exit_short))
+        assert result.exit_long.dtype == np.int32
+        assert result.exit_short.dtype == np.int32
     else:
         assert result.exit_long is None
         assert result.exit_short is None
@@ -175,6 +178,25 @@ def test_signals_equal_compute_signals(timeframe, level):
         check_equal(actual, expected, strategy.own_exit)
         assert len(cache) == 1
         assert cache.size_bytes <= cache.limit_bytes
+
+
+def test_signal_index_beyond_int32_is_refused():
+    instrument = make_instrument()
+    strategy = make_strategy("probe_two", probe_two, False)
+    resampled = ResampledCandles(
+        timeframe=1,
+        count=1,
+        open=np.array([100], dtype=np.int64),
+        high=np.array([101], dtype=np.int64),
+        low=np.array([99], dtype=np.int64),
+        close=np.array([90], dtype=np.int64),
+        volume=np.array([1], dtype=np.int64),
+        last=np.array([2**31], dtype=np.int64),
+    )
+    cache = SignalCache.from_megabytes(1)
+    with pytest.raises(ContractError) as info:
+        cache.signals(strategy, {"level": 2}, resampled, instrument)
+    assert (info.value.reason, info.value.field) == ("out_of_range", "signal")
 
 
 def test_cache_reuses_and_zero_cache_works():

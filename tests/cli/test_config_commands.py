@@ -71,7 +71,7 @@ def test_show_lists_each_field_with_details(project, run):
     assert fields["max_memory_mb"]["value"] == 1024
     assert fields["data_path"]["value"] == "data"
     assert fields["cores"]["value"] == 1
-    assert fields["signal_cache_mb"]["value"] == 256
+    assert fields["signal_cache_mb"]["value"] == 128
 
 
 def test_set_updates_value_and_keeps_show_shape(project, run):

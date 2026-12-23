@@ -32,6 +32,24 @@ class RegionGrid:
     slot_offsets: np.ndarray
     slot_groups: np.ndarray
 
+    def __post_init__(self):
+        for name in ("pair_end", "pair_close"):
+            view = getattr(self, name).view()
+            view.flags.writeable = False
+            object.__setattr__(self, name, view)
+
+
+@dataclass(frozen=True, slots=True)
+class RegionBars:
+    ts: np.ndarray
+    minute: np.ndarray
+    weekday: np.ndarray
+    day_of_bar: np.ndarray
+    close: np.ndarray
+    day_ids: np.ndarray
+    day_ends: np.ndarray
+    total_minutes: np.ndarray
+
 
 def _check_minute(value: object, field: str) -> int:
     check_number(value, "int", field)
@@ -112,17 +130,7 @@ def _check_grid(start, last_entry_time, forced_close_time, step):
     return start, last_entry_time, forced_close_time, int(step)
 
 
-def prepare_grid(
-    ts,
-    close,
-    *,
-    start,
-    last_entry_time,
-    forced_close_time,
-    step,
-    trading_days,
-    min_weekdays,
-) -> RegionGrid:
+def prepare_bars(ts, close):
     ts_arr = np.asarray(ts)
     close_arr = np.asarray(close)
     if ts_arr.ndim != 1:
@@ -138,17 +146,6 @@ def prepare_grid(
     if ts_arr.size and ts_arr.dtype.kind != "M":
         raise ContractError("wrong_type", "timestamps must be datetime64", field="bars")
     check_sorted_ts(ts_arr)
-    start, last_entry_time, forced_close_time, step = _check_grid(
-        start, last_entry_time, forced_close_time, step
-    )
-    days = _check_weekdays(trading_days, "trading_days")
-    check_number(min_weekdays, "int", "min_weekdays")
-    if min_weekdays < 1 or min_weekdays > len(days):
-        raise ContractError(
-            "out_of_range",
-            "min_weekdays must be between 1 and the number of trading days",
-            field="min_weekdays",
-        )
     ts_us = np.ascontiguousarray(ts_arr.astype("datetime64[us]"))
     close_values = np.ascontiguousarray(close_arr.astype(np.int64))
     day_numbers = ts_us.astype("datetime64[D]").astype(np.int64)
@@ -168,16 +165,52 @@ def prepare_grid(
         day_of_bar = np.empty(0, dtype=np.int64)
         day_ids = np.empty(0, dtype=np.int64)
         day_ends = np.empty(0, dtype=np.int64)
+    return RegionBars(
+        ts=ts_us,
+        minute=minute,
+        weekday=weekday,
+        day_of_bar=day_of_bar,
+        close=close_values,
+        day_ids=day_ids,
+        day_ends=day_ends,
+        total_minutes=day_numbers * DAY_MINUTES + minute,
+    )
+
+
+def prepare_grid(
+    ts,
+    close,
+    *,
+    start,
+    last_entry_time,
+    forced_close_time,
+    step,
+    trading_days,
+    min_weekdays,
+    bars=None,
+) -> RegionGrid:
+    if bars is None:
+        bars = prepare_bars(ts, close)
+    start, last_entry_time, forced_close_time, step = _check_grid(
+        start, last_entry_time, forced_close_time, step
+    )
+    days = _check_weekdays(trading_days, "trading_days")
+    check_number(min_weekdays, "int", "min_weekdays")
+    if min_weekdays < 1 or min_weekdays > len(days):
+        raise ContractError(
+            "out_of_range",
+            "min_weekdays must be between 1 and the number of trading days",
+            field="min_weekdays",
+        )
     end_count = (last_entry_time - start) // step
     close_count = (forced_close_time - start) // step
-    close_bars = np.empty((day_ids.size, close_count + 1), dtype=np.int64)
-    total_minutes = day_numbers * DAY_MINUTES + minute
+    close_bars = np.empty((bars.day_ids.size, close_count + 1), dtype=np.int64)
     for close_index in range(close_count + 1):
         close_time = start + close_index * step
-        keys = day_ids * DAY_MINUTES + close_time
-        positions = np.searchsorted(total_minutes, keys, side="left")
-        valid = positions < day_ends
-        close_bars[:, close_index] = np.where(valid, positions, day_ends - 1)
+        keys = bars.day_ids * DAY_MINUTES + close_time
+        positions = np.searchsorted(bars.total_minutes, keys, side="left")
+        valid = positions < bars.day_ends
+        close_bars[:, close_index] = np.where(valid, positions, bars.day_ends - 1)
     ends = start + step * np.arange(1, end_count + 1, dtype=np.int64)
     pair_e = []
     pair_c = []
@@ -212,12 +245,12 @@ def prepare_grid(
         [item for group in slot_lists for item in group], dtype=np.int64
     )
     return RegionGrid(
-        ts=ts_us,
-        minute=minute,
-        weekday=weekday,
-        day_of_bar=day_of_bar,
-        close=close_values,
-        day_ids=day_ids,
+        ts=bars.ts,
+        minute=bars.minute,
+        weekday=bars.weekday,
+        day_of_bar=bars.day_of_bar,
+        close=bars.close,
+        day_ids=bars.day_ids,
         close_bars=close_bars,
         start=start,
         step=step,

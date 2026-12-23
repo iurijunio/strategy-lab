@@ -94,8 +94,8 @@ def evaluate_regions(
         out_weekday_net,
     )
     return RegionResults(
-        pair_end=grid.pair_end.copy(),
-        pair_close=grid.pair_close.copy(),
+        pair_end=grid.pair_end,
+        pair_close=grid.pair_close,
         weekdays=grid.trading_days,
         groups=grid.groups,
         trades=out_trades,

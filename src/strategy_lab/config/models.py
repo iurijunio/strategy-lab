@@ -29,7 +29,7 @@ class DeviceConfig(BaseModel):
     signal_cache_mb: int = Field(
         ge=0,
         description="Memory, in megabytes, allowed for reusing computed signals.",
-        examples=[256],
+        examples=[128],
     )
 
     @field_validator("data_path")
