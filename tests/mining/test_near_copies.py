@@ -160,10 +160,14 @@ def test_weekday_mask_difference(left_mask, right_mask, near):
 
 
 @pytest.mark.parametrize(
-    "field,value",
-    [("start", 570), ("end", 600), ("close", 630)],
+    "field,value,line_count",
+    [
+        ("start", 570, 2),
+        ("end", 600, 1),
+        ("close", 630, 1),
+    ],
 )
-def test_different_window_makes_another_line(field, value):
+def test_start_is_the_only_separating_window_field(field, value, line_count):
     options = {"start": 540, "end": 570, "close": 600}
     options[field] = value
     batch = batch_of(
@@ -171,8 +175,11 @@ def test_different_window_makes_another_line(field, value):
         region(7.0, (0,), **options),
     )
     result = build(batch)
-    assert len(result) == 2
-    assert all(line.member_count == 1 for line in result)
+    assert len(result) == line_count
+    if line_count == 1:
+        assert result[0].member_count == 2
+    else:
+        assert all(line.member_count == 1 for line in result)
 
 
 def test_distance_two_is_near_and_three_is_not():
@@ -390,11 +397,7 @@ def slow_reference(
         )
 
     def near(left, right):
-        if (
-            int(batch.start[left]) != int(batch.start[right])
-            or int(batch.end[left]) != int(batch.end[right])
-            or int(batch.close[left]) != int(batch.close[right])
-        ):
+        if int(batch.start[left]) != int(batch.start[right]):
             return False
         if int(batch.weekday_mask[left] ^ batch.weekday_mask[right]).bit_count() > 1:
             return False

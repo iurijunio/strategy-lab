@@ -12,7 +12,6 @@ from strategy_lab.mining.regions.region_batch import (
     good_mask,
     hash_extend,
     hash_start,
-    window_ids,
 )
 
 REASON_BEST_FR_BELOW_SEED_MIN = "best_fr_below_seed_min"
@@ -77,7 +76,7 @@ class LineMembers:
 
 
 @njit(nogil=True)
-def _group(genes, windows, masks, order, max_steps, leader_of, table):
+def _group(genes, starts, masks, order, max_steps, leader_of, table):
     size = genes.shape[0]
     gene_count = genes.shape[1]
     width = 2 * max_steps + 1
@@ -86,7 +85,7 @@ def _group(genes, windows, masks, order, max_steps, leader_of, table):
     for row in range(size):
         if masks[row] > max_mask:
             max_mask = masks[row]
-        key = hash_start(windows[row], masks[row])
+        key = hash_start(starts[row], masks[row])
         for column in range(gene_count):
             key = hash_extend(key, genes[row, column] // width)
         if key in table:
@@ -125,7 +124,7 @@ def _group(genes, windows, masks, order, max_steps, leader_of, table):
                 mask_value = masks[leader]
             else:
                 mask_value = masks[leader] ^ (np.int64(1) << np.int64(choice - 1))
-            base = hash_start(windows[leader], mask_value)
+            base = hash_start(starts[leader], mask_value)
             for combination in range(total):
                 key = base
                 code = combination
@@ -142,10 +141,7 @@ def _group(genes, windows, masks, order, max_steps, leader_of, table):
                 if key in table:
                     candidate = table[key]
                     while candidate != -1:
-                        if (
-                            not taken[candidate]
-                            and windows[candidate] == windows[leader]
-                        ):
+                        if not taken[candidate] and starts[candidate] == starts[leader]:
                             difference = masks[candidate] ^ masks[leader]
                             if (difference & (difference - 1)) == 0:
                                 matched = True
@@ -187,19 +183,18 @@ def build_lines(
     order = best_order(batch)
     rank = np.empty(size, dtype=np.int64)
     rank[order] = np.arange(size, dtype=np.int64)
-    windows = window_ids(batch.start, batch.end, batch.close)
     leader_of = np.empty(size, dtype=np.int64)
     table = Dict.empty(key_type=numba.int64, value_type=numba.int64)
     _group(
         batch.genes,
-        windows,
+        batch.start,
         batch.weekday_mask,
         order,
         int(near_copy_max_steps),
         leader_of,
         table,
     )
-    del windows, table
+    del table
     is_leader = leader_of == np.arange(size, dtype=np.int64)
     leaders = order[is_leader[order]]
     line_count = leaders.shape[0]

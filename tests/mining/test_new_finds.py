@@ -132,8 +132,8 @@ def test_same_window_and_mask_tolerance_apply_to_new_finds():
     assert find.add_test(1, batch_of(region(6.0, (0,), mask=6))) == 1
     assert find.add_test(2, batch_of(region(6.0, (0,), mask=22))) == 0
     assert find.add_test(3, batch_of(region(6.0, (0,), mask=18))) == 1
-    assert find.add_test(4, batch_of(region(6.0, (0,), close=630))) == 1
-    assert find.find_count == 3
+    assert find.add_test(4, batch_of(region(6.0, (0,), close=630))) == 0
+    assert find.find_count == 2
 
 
 def test_thresholds_ignore_low_trades_and_low_fr():
@@ -241,7 +241,7 @@ def test_empty_finds_batch_has_stable_shape():
 
 def slow_is_near(left, right, max_steps):
     return (
-        left[1:4] == right[1:4]
+        left[1] == right[1]
         and (left[4] ^ right[4]).bit_count() <= 1
         and all(abs(a - b) <= max_steps for a, b in zip(left[0], right[0]))
     )

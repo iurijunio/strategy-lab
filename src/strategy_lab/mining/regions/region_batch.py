@@ -67,30 +67,10 @@ def good_mask(batch, good_region_min_trades, good_region_min_fr):
     )
 
 
-def window_ids(start, end, close):
-    size = int(start.shape[0])
-    if size == 0:
-        return np.empty(0, dtype=np.int64)
-    order = np.lexsort((close, end, start))
-    sorted_start = start[order]
-    sorted_end = end[order]
-    sorted_close = close[order]
-    changed = np.empty(size, dtype=np.bool_)
-    changed[0] = True
-    changed[1:] = (
-        (sorted_start[1:] != sorted_start[:-1])
-        | (sorted_end[1:] != sorted_end[:-1])
-        | (sorted_close[1:] != sorted_close[:-1])
-    )
-    ids = np.empty(size, dtype=np.int64)
-    ids[order] = np.cumsum(changed) - 1
-    return ids
-
-
 @njit(nogil=True)
-def hash_start(window_id, mask):
+def hash_start(start, mask):
     value = HASH_SEED
-    value = (value ^ np.int64(window_id)) * HASH_MULT
+    value = (value ^ np.int64(start)) * HASH_MULT
     value = (value ^ np.int64(mask)) * HASH_MULT
     return value
 
@@ -101,11 +81,11 @@ def hash_extend(value, field):
 
 
 @njit(nogil=True)
-def insert_finds(table, next_row, genes, windows, masks, count, max_steps):
+def insert_finds(table, next_row, genes, start, masks, count, max_steps):
     width = 2 * max_steps + 1
     gene_count = genes.shape[1]
     for row in range(count):
-        key = hash_start(windows[row], masks[row])
+        key = hash_start(start[row], masks[row])
         for column in range(gene_count):
             key = hash_extend(key, genes[row, column] // width)
         if key in table:
@@ -124,7 +104,6 @@ def process_test(
     masks,
     trades,
     fr,
-    windows,
     order,
     max_steps,
     mask_bits,
@@ -137,7 +116,6 @@ def process_test(
     store_masks,
     store_trades,
     store_fr,
-    store_windows,
     count,
 ):
     gene_count = genes.shape[1]
@@ -147,7 +125,7 @@ def process_test(
     added = 0
     for position in range(order.shape[0]):
         row = order[position]
-        window_id = windows[row]
+        window_id = start[row]
         mask = masks[row]
         total = 1
         for column in range(gene_count):
@@ -185,7 +163,7 @@ def process_test(
                 if key in table:
                     candidate = table[key]
                     while candidate != -1:
-                        if store_windows[candidate] == window_id:
+                        if store_start[candidate] == window_id:
                             difference = store_masks[candidate] ^ mask
                             if (difference & (difference - 1)) == 0:
                                 matched = True
@@ -215,7 +193,6 @@ def process_test(
             store_masks[target] = mask
             store_trades[target] = trades[row]
             store_fr[target] = fr[row]
-            store_windows[target] = window_id
             key = hash_start(window_id, mask)
             for column in range(gene_count):
                 key = hash_extend(key, genes[row, column] // width)

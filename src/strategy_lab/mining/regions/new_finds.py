@@ -32,7 +32,6 @@ class _FindArrays:
         self.weekday_mask = np.empty(self.capacity, dtype=np.int64)
         self.trades = np.empty(self.capacity, dtype=np.int64)
         self.fr = np.empty(self.capacity, dtype=np.float64)
-        self.windows = np.empty(self.capacity, dtype=np.int64)
         self.next_row = np.empty(self.capacity, dtype=np.int64)
 
     def ensure(self, size):
@@ -51,7 +50,6 @@ class _FindArrays:
             "weekday_mask",
             "trades",
             "fr",
-            "windows",
             "next_row",
         ):
             old = getattr(self, name)
@@ -107,7 +105,6 @@ class NewFindTracker:
         self._gene_count = None
         self._store = None
         self._table = None
-        self._window_map = {}
         self._mask_bits = 1
         self._tests_without_new = 0
         self._last_find_test = None
@@ -121,23 +118,6 @@ class NewFindTracker:
             self._table = Dict.empty(key_type=numba.int64, value_type=numba.int64)
         elif gene_count != self._gene_count:
             raise ValueError("gene count changed between tests")
-
-    def _window_ids_for(self, batch, rows):
-        identifiers = np.empty(rows.size, dtype=np.int64)
-        mapping = self._window_map
-        for position in range(rows.size):
-            row = int(rows[position])
-            key = (
-                int(batch.start[row]),
-                int(batch.end[row]),
-                int(batch.close[row]),
-            )
-            identifier = mapping.get(key)
-            if identifier is None:
-                identifier = len(mapping)
-                mapping[key] = identifier
-            identifiers[position] = identifier
-        return identifiers
 
     @property
     def find_count(self):
@@ -183,7 +163,6 @@ class NewFindTracker:
         if rows.size:
             chosen = _subset(batch, rows)
             order = best_order(chosen)
-            windows = self._window_ids_for(chosen, np.arange(chosen.size))
             store = self._store
             store.ensure(store.count + chosen.size)
             max_mask = int(chosen.weekday_mask.max()) if chosen.size else 0
@@ -200,7 +179,6 @@ class NewFindTracker:
                     chosen.weekday_mask,
                     chosen.trades,
                     chosen.fr,
-                    windows,
                     order,
                     self.near_copy_max_steps,
                     self._mask_bits,
@@ -213,7 +191,6 @@ class NewFindTracker:
                     store.weekday_mask,
                     store.trades,
                     store.fr,
-                    store.windows,
                     store.count,
                 )
             )
@@ -282,7 +259,6 @@ class NewFindTracker:
                 store.weekday_mask[:count] = finds.weekday_mask
                 store.trades[:count] = finds.trades
                 store.fr[:count] = finds.fr
-                store.windows[:count] = tracker._window_ids_for(finds, np.arange(count))
                 store.count = count
                 max_mask = int(finds.weekday_mask.max())
                 if max_mask:
@@ -291,7 +267,7 @@ class NewFindTracker:
                     tracker._table,
                     store.next_row,
                     store.genes,
-                    store.windows,
+                    store.start,
                     store.weekday_mask,
                     count,
                     tracker.near_copy_max_steps,
