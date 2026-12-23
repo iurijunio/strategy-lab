@@ -4,8 +4,8 @@ from trading_core.engine import fast_kernel, regions_kernel
 from trading_core.engine.function_check import check_signal
 
 
-def _array(dtype, ndim=1):
-    return types.Array(dtype, ndim, "C")
+def _array(dtype, ndim=1, readonly=False):
+    return types.Array(dtype, ndim, "C", readonly=readonly)
 
 
 I1 = _array(types.int64)
@@ -15,6 +15,8 @@ F1 = _array(types.float64)
 F2 = _array(types.float64, 2)
 B1 = _array(types.boolean)
 B2 = _array(types.boolean, 2)
+R_I1 = _array(types.int64, readonly=True)
+R_I2 = _array(types.int64, 2, readonly=True)
 I = types.int64
 F = types.float64
 B = types.boolean
@@ -22,10 +24,10 @@ B = types.boolean
 
 def _fast_run_signature():
     return (
-        I1,
-        I1,
-        I1,
-        I1,
+        R_I1,
+        R_I1,
+        R_I1,
+        R_I1,
         B1,
         I1,
         I1,
@@ -52,19 +54,19 @@ def _regions_evaluate_signature():
         I1,
         I1,
         I1,
-        I1,
-        I1,
-        I1,
-        I1,
-        I2,
+        R_I1,
+        R_I1,
+        R_I1,
+        R_I1,
+        R_I2,
         I,
         I,
         I,
         I,
-        I1,
-        I1,
-        I1,
-        I1,
+        R_I1,
+        R_I1,
+        R_I1,
+        R_I1,
         I,
         I,
         F,
@@ -91,16 +93,16 @@ def _regions_select_signature():
         I1,
         I1,
         I1,
-        I1,
-        I1,
-        I1,
-        I1,
-        I2,
-        I1,
+        R_I1,
+        R_I1,
+        R_I1,
+        R_I1,
+        R_I2,
+        R_I1,
         I,
         I,
         I,
-        I1,
+        R_I1,
         I,
         F,
         F,

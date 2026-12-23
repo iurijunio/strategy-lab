@@ -51,7 +51,7 @@ Origin folder of the candles. `configs/import.json` stays out of git, because ea
 
 General settings of the automatic search. `configs/search.json` stays out of git, because each device keeps only its changes.
 
-A range has `from`, `to` and `step`. The step is a positive percentage text such as `"10%"`, relative to the previous value, or a plain positive number for a fixed step. Ranges of this file do not take `test_zero`. `from` must not be greater than `to`, and a relative step needs `from` above zero. No number may be greater than 9223372036854775807.
+A range has `from`, `to` and `step`. The step is a positive percentage text such as `"10%"`, relative to the previous value, or a plain positive number for a fixed step. Ranges of this file do not take `test_zero`. `from` must not be greater than `to`, and a relative step needs `from` above zero. No number may be greater than 9223372036854775807. `seed_min_fr` must be greater than or equal to `good_region_min_fr`; equal values are accepted.
 
 | Field | Factory | Accepts |
 |---|---|---|
@@ -73,7 +73,7 @@ A range has `from`, `to` and `step`. The step is a positive percentage text such
 | `good_region_min_fr` | 2.0 | number above zero: minimum FR value to store a good region |
 | `near_copy_max_steps` | 2 | integer, 0 or more: maximum distance in steps between near copies |
 | `good_marker_min_members` | 3 | integer, 1 or more: members needed to mark a good cluster |
-| `seed_min_fr` | 5.0 | number above zero: FR of the best member needed to send a line to the sweep |
+| `seed_min_fr` | 5.0 | number above zero: FR of the best member needed to send a line to the sweep; must be at least `good_region_min_fr` |
 
 ## `instruments/<name>`
 

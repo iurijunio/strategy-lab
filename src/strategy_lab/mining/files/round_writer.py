@@ -12,16 +12,17 @@ from strategy_lab.mining.files.round_files import (
     cast_columns,
     copy_to_parquet,
     quote_columns,
-    region_columns,
     remove_if_present,
     round_metadata,
     round_paths,
     sql_identifier,
+    stored_region_columns,
     sync_and_replace,
 )
 from strategy_lab.mining.files.round_parquet import (
     chunk_arrays,
     collect_parts,
+    gene_metadata,
 )
 from trading_core.candles.duckdb_session import memory_connection
 
@@ -38,7 +39,7 @@ class RoundWriter:
             raise ValueError("weekdays must not repeat")
         if any(day < 1 or day > 7 for day in self.weekdays):
             raise ValueError("weekdays must be between 1 and 7")
-        self.columns = region_columns(round_item)
+        self.columns = stored_region_columns(round_item)
         self.regions_path, self.lines_path = round_paths(self.folder, round_item.key)
         self._identifier = uuid4().hex
         self._stack = ExitStack()
@@ -83,6 +84,7 @@ class RoundWriter:
                 part,
                 metadata=None,
                 compression="UNCOMPRESSED",
+                compression_level=None,
             )
         finally:
             connection.unregister(source)
@@ -99,7 +101,9 @@ class RoundWriter:
 
     def _write_regions(self, target):
         connection = self._connect()
-        metadata = round_metadata(self.round_item.key, KIND_REGIONS)
+        metadata = round_metadata(
+            self.round_item.key, KIND_REGIONS, gene_metadata(self.round_item)
+        )
         if self._parts:
             connection.execute("SET threads = 1")
             connection.execute("SET preserve_insertion_order = true")
@@ -123,7 +127,6 @@ class RoundWriter:
         count = sum(len(line.members) for line in lines)
         arrays = {
             "line_index": np.empty(count, dtype=np.int64),
-            "member_order": np.empty(count, dtype=np.int64),
             "member_index": np.empty(count, dtype=np.int64),
             "leader": np.empty(count, dtype=np.int64),
             "median_fr": np.empty(count, dtype=np.float64),
@@ -135,9 +138,8 @@ class RoundWriter:
         }
         cursor = 0
         for line_index, line in enumerate(lines):
-            for member_order, member in enumerate(line.members):
+            for member in line.members:
                 arrays["line_index"][cursor] = line_index
-                arrays["member_order"][cursor] = member_order
                 arrays["member_index"][cursor] = member
                 arrays["leader"][cursor] = line.leader
                 arrays["median_fr"][cursor] = line.median_fr

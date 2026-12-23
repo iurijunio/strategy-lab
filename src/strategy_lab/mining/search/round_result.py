@@ -102,6 +102,7 @@ class RoundResult:
     regions_evaluated: int
     tests_with_good_region: int
     good_region_count: int
+    stored_region_count: int
     last_find_test: int | None
     find_count: int
     tests_without_new: int

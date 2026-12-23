@@ -7,6 +7,7 @@ from trading_core.engine.regions import (
     evaluate_regions,
     prepare_grid,
 )
+from trading_core.engine.regions_grid import prepare_bars
 
 
 def make_ts(days, minutes):
@@ -159,3 +160,24 @@ def test_invalid_trade_arrays_and_market_raise():
             slippage=0,
             contracts=1,
         )
+
+
+def test_prepare_grid_bars_must_match_ts_and_close():
+    ts = make_ts(["2026-03-02"] * 2, [0, 10])
+    close = np.array([100, 110], dtype=np.int64)
+    bars = prepare_bars(ts, close)
+    values = dict(
+        start=0,
+        last_entry_time=10,
+        forced_close_time=20,
+        step=10,
+        trading_days=(1,),
+        min_weekdays=1,
+    )
+    grid = prepare_grid(ts, close, bars=bars, **values)
+    assert grid.close.tolist() == [100, 110]
+    with pytest.raises(ContractError):
+        prepare_grid(ts, close + 1, bars=bars, **values)
+    other_ts = make_ts(["2026-03-02"] * 2, [0, 11])
+    with pytest.raises(ContractError):
+        prepare_grid(other_ts, close, bars=bars, **values)

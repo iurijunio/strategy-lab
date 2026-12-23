@@ -268,6 +268,17 @@ def same_array(left, right):
     return np.array_equal(left, right)
 
 
+def test_win_m1_prepared_shares_candles_arrays_without_copy(win_data):
+    round_item = win_data["rounds"]["M1:long:points:stop_multiple:opposite_signal"]
+    candles = win_data["candles"]
+    prepared = prepare(win_data, round_item, cache=SignalCache(0))
+    for name in ("open", "high", "low", "close", "volume"):
+        resampled = getattr(prepared.resampled, name)
+        assert np.shares_memory(resampled, getattr(candles, name)), name
+        assert not resampled.flags.writeable, name
+        assert not getattr(candles, name).flags.writeable, name
+
+
 def assert_results_equal(left, right):
     assert left.discarded == right.discarded
     assert left.bound == right.bound

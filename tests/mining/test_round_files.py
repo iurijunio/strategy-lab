@@ -5,7 +5,7 @@ import duckdb
 import numpy as np
 import pytest
 
-from round_support import probe_round
+from round_support import probe_round, region_columns
 
 from strategy_lab.errors import SlabError
 from strategy_lab.mining.files import round_writer
@@ -17,7 +17,6 @@ from strategy_lab.mining.files.round_files import (
     KIND_KEY,
     ROUND_KEY_META,
     TEMP_PREFIX,
-    region_columns,
     remove_round_leftovers,
     round_paths,
     sync_and_replace,
@@ -77,10 +76,10 @@ def probe_rows():
             "close": 600,
             "weekday_mask": 6,
             "trades": 450,
-            "net": 123.45,
+            "net": 150.625,
             "drawdown": 60.25,
             "fr": 2.5,
-            "weekday_trades": (80, 90, 100, 90, 90),
+            "weekday_trades": (80, 200, 250, 90, 90),
             "weekday_net": (10.5, 20.25, 30.0, 25.5, 37.2),
         },
         {
@@ -90,10 +89,10 @@ def probe_rows():
             "close": 660,
             "weekday_mask": 22,
             "trades": 520,
-            "net": -45.5,
+            "net": 45.0,
             "drawdown": 10.0,
             "fr": 4.5,
-            "weekday_trades": (100, 105, 110, 105, 100),
+            "weekday_trades": (100, 170, 180, 105, 170),
             "weekday_net": (-5.5, -10.0, -10.0, -10.0, -10.0),
         },
     ]
@@ -140,7 +139,7 @@ def test_round_trip_stores_values_positions_weekdays_and_lines(tmp_path):
     assert np.array_equal(arrays["close"], [600, 660])
     assert np.array_equal(arrays["weekday_mask"], [6, 22])
     assert np.array_equal(arrays["trades"], [450, 520])
-    assert np.array_equal(arrays["net"], [123.45, -45.5])
+    assert np.array_equal(arrays["net"], [150.625, 45.0])
     assert np.array_equal(arrays["drawdown"], [60.25, 10.0])
     assert np.array_equal(arrays["fr"], [2.5, 4.5])
     flat = GoodRegionChunk(
@@ -229,10 +228,10 @@ def test_fractional_stop_and_float_parameters_stay_double_in_one_round(tmp_path)
             "close": 630,
             "weekday_mask": 5,
             "trades": 410,
-            "net": 222.5,
+            "net": 240.0,
             "drawdown": 40.0,
             "fr": 6.0,
-            "weekday_trades": (120, 130, 160),
+            "weekday_trades": (120, 50, 290),
             "weekday_net": (50.0, 60.5, 112.0),
         }
     ]
@@ -289,7 +288,7 @@ def test_gene_names_do_not_collide_with_fixed_columns(tmp_path):
             "net": 10.0,
             "drawdown": 5.0,
             "fr": 2.0,
-            "weekday_trades": (1, 2, 3, 4, 5),
+            "weekday_trades": (1, 250, 300, 227, 5),
             "weekday_net": (1.0, 2.0, 3.0, 4.0, 5.0),
         }
     ]
@@ -437,7 +436,17 @@ def test_interrupted_overwrite_never_mixes_two_versions(tmp_path, monkeypatch):
     write_round(folder, round_item, [sample_chunk(round_item, probe_rows())])
     regions_path, lines_path = round_paths(folder, round_item.key)
     old_regions = regions_path.read_bytes()
-    changed = [dict(row, trades=row["trades"] + 7) for row in probe_rows()]
+    changed = []
+    for item in probe_rows():
+        updated = dict(item)
+        updated["trades"] = item["trades"] + 7
+        weekday_trades = list(item["weekday_trades"])
+        for slot in range(5):
+            if (item["weekday_mask"] >> slot) & 1:
+                weekday_trades[slot] += 7
+                break
+        updated["weekday_trades"] = tuple(weekday_trades)
+        changed.append(updated)
     seen = []
 
     def replace_and_look(temporary, target):

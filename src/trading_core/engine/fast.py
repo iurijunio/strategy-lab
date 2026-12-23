@@ -114,7 +114,7 @@ def _candidate_entries(indices, allowed, market, start, end):
         return np.empty(0, dtype=np.int64)
     count = market.day_id.shape[0]
     indices = np.asarray(indices)
-    valid = (indices >= 0) & (indices + 1 < count)
+    valid = (indices >= 0) & (indices < count - 1)
     if not bool(np.any(valid)):
         return np.empty(0, dtype=np.int64)
     signal_bars = indices[valid].astype(np.int64, copy=False)

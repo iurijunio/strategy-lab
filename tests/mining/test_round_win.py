@@ -101,7 +101,7 @@ def flatten(chunks):
 
 def direct_good(prepared, positions, result):
     if result.discarded or result.regions is None:
-        return None
+        return None, 0
     regions = result.regions
     min_trades = prepared.good_region_min_trades
     min_fr = 2.0
@@ -113,8 +113,22 @@ def direct_good(prepared, positions, result):
     )
     pairs, groups = np.nonzero(mask)
     if pairs.size == 0:
-        return None
+        return None, 0
     best = result.best
+    chosen = {}
+    for index in range(pairs.size):
+        group = int(groups[index])
+        key = (
+            -float(regions.fr[pairs[index], group]),
+            -int(regions.trades[pairs[index], group]),
+            int(regions.pair_end[pairs[index]]),
+            int(regions.pair_close[pairs[index]]),
+        )
+        if group not in chosen or key < chosen[group][0]:
+            chosen[group] = (key, index)
+    keep = sorted(item[1] for item in chosen.values())
+    pairs = pairs[keep]
+    groups = groups[keep]
     grid = prepared.grids[best.start]
     genes = np.repeat(np.asarray([positions], dtype=np.int64), pairs.size, axis=0)
     return GoodRegionChunk(
@@ -129,7 +143,7 @@ def direct_good(prepared, positions, result):
         fr=regions.fr[pairs, groups],
         weekday_trades=regions.weekday_trades[pairs],
         weekday_net=regions.weekday_net[pairs],
-    )
+    ), int(mask.sum())
 
 
 def flatten_rows(rows):
@@ -226,6 +240,7 @@ def test_win_round_one_and_eight_threads_and_direct_evaluation(win_data, monkeyp
         "regions_evaluated",
         "tests_with_good_region",
         "good_region_count",
+        "stored_region_count",
         "last_find_test",
         "find_count",
         "tests_without_new",
@@ -265,13 +280,16 @@ def test_win_round_one_and_eight_threads_and_direct_evaluation(win_data, monkeyp
 
     rows = []
     tests_with_good = 0
+    total_good = 0
     for positions, result in zip(tested, direct_results):
-        row = direct_good(prepared_one, positions, result)
+        row, good_count = direct_good(prepared_one, positions, result)
         if row is not None:
             tests_with_good += 1
             rows.append(row)
+        total_good += good_count
     direct = flatten_rows(rows)
     assert_same_chunk(single, direct)
     assert result_one.tests_with_good_region == tests_with_good
-    assert result_one.good_region_count == direct.size
-    assert result_one.good_region_count == sum(row.size for row in rows)
+    assert result_one.good_region_count == total_good
+    assert result_one.stored_region_count == direct.size
+    assert result_one.stored_region_count == sum(row.size for row in rows)

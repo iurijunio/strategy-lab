@@ -1,5 +1,6 @@
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import hashlib
 import threading
 
 import numpy as np
@@ -12,6 +13,42 @@ from trading_core.engine.fast import SignalSet
 ENTRY_OVERHEAD = 64
 
 
+def _readonly_base(base):
+    if isinstance(base, memoryview):
+        return base.readonly
+    try:
+        return memoryview(base).readonly
+    except TypeError:
+        return False
+
+
+def freeze_array(array):
+    root = array
+    while isinstance(root.base, np.ndarray):
+        root = root.base
+    if root.flags.owndata:
+        root.flags.writeable = False
+        array.flags.writeable = False
+        return array
+    if root.flags.writeable or not _readonly_base(root.base):
+        copy = array.copy()
+        copy.flags.writeable = False
+        return copy
+    array.flags.writeable = False
+    return array
+
+
+def _candle_identity(timeframe, count, open_, high, low, close, volume, last):
+    digest = hashlib.blake2b(digest_size=16)
+    digest.update(f"{timeframe}:{count}".encode("ascii"))
+    for array in (open_, high, low, close, volume, last):
+        contiguous = np.ascontiguousarray(array)
+        digest.update(str(contiguous.dtype).encode("ascii"))
+        digest.update(str(contiguous.shape).encode("ascii"))
+        digest.update(memoryview(contiguous).cast("B"))
+    return digest.digest()
+
+
 @dataclass(frozen=True, slots=True)
 class ResampledCandles:
     timeframe: int
@@ -22,12 +59,25 @@ class ResampledCandles:
     close: np.ndarray
     volume: np.ndarray
     last: np.ndarray
+    identity: bytes = field(init=False)
 
     def __post_init__(self):
         for name in ("open", "high", "low", "close", "volume", "last"):
-            view = getattr(self, name).view()
+            frozen = freeze_array(getattr(self, name))
+            view = frozen.view()
             view.flags.writeable = False
             object.__setattr__(self, name, view)
+        identity = _candle_identity(
+            self.timeframe,
+            self.count,
+            self.open,
+            self.high,
+            self.low,
+            self.close,
+            self.volume,
+            self.last,
+        )
+        object.__setattr__(self, "identity", identity)
 
 
 def signal_bytes(value: SignalSet) -> int:
@@ -120,6 +170,7 @@ class SignalCache:
         self._lock = threading.RLock()
         self._entries = OrderedDict()
         self._total = 0
+        self._generation = 0
 
     @classmethod
     def from_megabytes(cls, megabytes):
@@ -144,6 +195,7 @@ class SignalCache:
         with self._lock:
             self._entries.clear()
             self._total = 0
+            self._generation += 1
 
     def get(self, key):
         with self._lock:
@@ -152,9 +204,11 @@ class SignalCache:
                 self._entries.move_to_end(key)
             return value
 
-    def put(self, key, value):
+    def put(self, key, value, *, generation=None):
         size = signal_bytes(value)
         with self._lock:
+            if generation is not None and generation != self._generation:
+                return
             if self._limit <= 0 or size > self._limit:
                 return
             old = self._entries.pop(key, None)
@@ -169,16 +223,19 @@ class SignalCache:
     def signals(self, strategy, values, resampled, instrument):
         resolved = resolve_values(strategy, values)
         key = (
-            strategy.name,
-            bool(strategy.own_exit),
+            strategy,
             resampled.timeframe,
+            resampled.identity,
             int(instrument.tick_in_stored_units),
             int(instrument.price_scale),
             resolved,
         )
-        cached = self.get(key)
-        if cached is not None:
-            return cached
+        with self._lock:
+            cached = self._entries.get(key)
+            if cached is not None:
+                self._entries.move_to_end(key)
+                return cached
+            generation = self._generation
         computed = compute_compact_signals(strategy, resolved, resampled, instrument)
-        self.put(key, computed)
+        self.put(key, computed, generation=generation)
         return computed

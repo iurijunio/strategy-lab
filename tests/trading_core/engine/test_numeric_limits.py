@@ -3,6 +3,7 @@ import pytest
 
 from trading_core.contracts.errors import ContractError
 from trading_core.engine.levels import percent_level, points_level, target_level
+from trading_core.engine.fast import SignalSet, find_candidates, prepare_market
 from trading_core.engine.rules import Rules, check_instrument
 from trading_core.engine.run import execute
 
@@ -161,3 +162,40 @@ def test_large_capacity_does_not_allocate_blindly(SIMPLE, bars_at, make_signals)
     result = execute(make_signals(3, entry_long=[0]), bars, rules, SIMPLE)
     assert len(result) == 1
     assert result.overflow is False
+
+
+def test_fast_candidates_ignore_int32_overflow_index():
+    ts = np.array(
+        [
+            np.datetime64("2026-03-02T10:00", "us"),
+            np.datetime64("2026-03-02T10:01", "us"),
+            np.datetime64("2026-03-02T10:02", "us"),
+        ],
+        dtype="datetime64[us]",
+    )
+    bars = {
+        "ts": ts,
+        "open": np.array([100, 100, 100], dtype=np.int64),
+        "high": np.array([101, 101, 101], dtype=np.int64),
+        "low": np.array([99, 99, 99], dtype=np.int64),
+        "close": np.array([100, 100, 100], dtype=np.int64),
+    }
+    rules = Rules(
+        **{
+            **base_rules(),
+            "direction": "long",
+            "weekdays": (1,),
+            "entry_start": 600,
+            "entry_end": 602,
+            "forced_close": 603,
+            "exit_mode": "no_signal_exit",
+            "capacity": 10,
+        }
+    )
+    market = prepare_market(bars, rules)
+    signals = SignalSet(
+        entry_long=np.array([2**31 - 1, 0], dtype=np.int32),
+        entry_short=np.empty(0, dtype=np.int32),
+    )
+    candidates = find_candidates(signals, market, rules)
+    assert candidates.long_entry.tolist() == [1]

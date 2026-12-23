@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 
 import numpy as np
 
@@ -7,6 +7,7 @@ from strategy_lab.mining.planning.rounds import Round
 from strategy_lab.mining.evaluation.signal_cache import (
     ResampledCandles,
     SignalCache,
+    freeze_array,
 )
 from strategy_lab.mining.planning.time_value import minutes_value
 from trading_core.candles.model import Candles
@@ -67,8 +68,9 @@ def _columns(candles):
     ts = np.ascontiguousarray(candles.ts)
     if ts.dtype != np.dtype("datetime64[us]"):
         ts = np.ascontiguousarray(ts.astype("datetime64[us]"))
+    ts = freeze_array(ts)
     columns = [
-        np.ascontiguousarray(getattr(candles, name), dtype=np.int64)
+        freeze_array(np.ascontiguousarray(getattr(candles, name), dtype=np.int64))
         for name in ("open", "high", "low", "close", "volume")
     ]
     if any(column.shape != ts.shape for column in columns):
@@ -148,8 +150,12 @@ def prepare_round(
     weekdays = tuple(sorted(int(day) for day in weekdays))
     times = _window_starts(round_item)
     timeframe = _timeframe_minutes(round_item.timeframe)
-    days = ts.astype("datetime64[D]").astype(np.int64)
-    minutes = ts.astype("datetime64[m]").astype(np.int64) % 1440
+    days = freeze_array(
+        np.ascontiguousarray(ts.astype("datetime64[D]").astype(np.int64))
+    )
+    minutes = freeze_array(
+        np.ascontiguousarray(ts.astype("datetime64[m]").astype(np.int64) % 1440)
+    )
     resampled = _resampled(
         ts, open_, high_, low_, close_, volume_, timeframe, days, minutes
     )
@@ -188,6 +194,18 @@ def prepare_round(
             sessions = np.ascontiguousarray(grid.day_ids)
         grid = replace(grid, **shared)
         grids[start] = grid
+    for start, grid in grids.items():
+        updates = {}
+        for item in fields(grid):
+            value = getattr(grid, item.name)
+            if isinstance(value, np.ndarray):
+                frozen = freeze_array(value)
+                if frozen is not value:
+                    updates[item.name] = frozen
+        if updates:
+            grids[start] = replace(grid, **updates)
+    if sessions is not None:
+        sessions = freeze_array(np.ascontiguousarray(sessions))
     tick = instrument.tick_in_stored_units
     region_market = RegionMarket(
         price_scale=instrument.price_scale,

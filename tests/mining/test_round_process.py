@@ -49,7 +49,7 @@ def flatten_chunks(chunks):
 
 def good_from_result(positions, result, min_trades, min_fr):
     if result.discarded or result.regions is None:
-        return None
+        return None, 0
     regions = result.regions
     mask = (
         regions.computed
@@ -59,8 +59,22 @@ def good_from_result(positions, result, min_trades, min_fr):
     )
     pairs, groups = np.nonzero(mask)
     if pairs.size == 0:
-        return None
+        return None, 0
     start = result.best.start
+    chosen = {}
+    for index in range(pairs.size):
+        group = int(groups[index])
+        key = (
+            -float(regions.fr[pairs[index], group]),
+            -int(regions.trades[pairs[index], group]),
+            int(regions.pair_end[pairs[index]]),
+            int(regions.pair_close[pairs[index]]),
+        )
+        if group not in chosen or key < chosen[group][0]:
+            chosen[group] = (key, index)
+    keep = sorted(item[1] for item in chosen.values())
+    pairs = pairs[keep]
+    groups = groups[keep]
     return {
         "genes": np.repeat(np.asarray([positions], dtype=np.int64), pairs.size, axis=0),
         "start": np.full(pairs.size, start, dtype=np.int64),
@@ -72,7 +86,7 @@ def good_from_result(positions, result, min_trades, min_fr):
         "fr": regions.fr[pairs, groups],
         "weekday_trades": regions.weekday_trades[pairs],
         "weekday_net": regions.weekday_net[pairs],
-    }
+    }, int(mask.sum())
 
 
 def test_real_stats_match_direct_and_stopped_good_rows_are_prefix(
@@ -125,21 +139,37 @@ def test_real_stats_match_direct_and_stopped_good_rows_are_prefix(
     assert result.sharpe_best == max(sharpes)
     rows = []
     direct_tests = 0
+    total_good = 0
     for positions, item in zip(calls, slow):
-        row = good_from_result(positions, item, 1, 0.0001)
+        row, good_count = good_from_result(positions, item, 1, 0.0001)
         if row is not None:
             direct_tests += 1
             rows.append(row)
+        total_good += good_count
     assert rows
     combined = flatten_chunks(chunks)
     assert combined is not None
     assert result.tests_with_good_region == direct_tests
-    assert result.good_region_count == combined.size
-    assert result.good_region_count == sum(len(row["genes"]) for row in rows)
+    assert result.good_region_count == total_good
+    assert result.stored_region_count == combined.size
     assert np.array_equal(
         combined.genes, np.concatenate([row["genes"] for row in rows])
     )
-    assert np.array_equal(combined.fr, np.concatenate([row["fr"] for row in rows]))
+    for name in (
+        "start",
+        "end",
+        "close",
+        "trades",
+        "net",
+        "drawdown",
+        "fr",
+        "weekday_trades",
+        "weekday_net",
+    ):
+        assert np.array_equal(
+            getattr(combined, name),
+            np.concatenate([row[name] for row in rows]),
+        ), name
 
     stopped_search = search_with(
         tmp_path,
@@ -216,16 +246,19 @@ def test_real_stats_match_direct_and_stopped_good_rows_are_prefix(
         )[:5]
     ]
     prefix_rows = []
+    prefix_good = 0
     for positions in prefix:
         item = original(prepared_stop, positions)
-        row = good_from_result(positions, item, 1, 0.0001)
+        row, good_count = good_from_result(positions, item, 1, 0.0001)
         if row is not None:
             prefix_rows.append(row)
+        prefix_good += good_count
     stopped_chunk = flatten_chunks(stopped_chunks)
     assert prefix_rows
     assert stopped.end_reason == END_LIMIT
     assert stopped.tests == 5
-    assert stopped.good_region_count == sum(len(row["genes"]) for row in prefix_rows)
+    assert stopped.good_region_count == prefix_good
+    assert stopped.stored_region_count == stopped_chunk.size
     assert stopped.tests_with_good_region == len(prefix_rows)
     assert scheduled == []
     assert stopped_chunk is not None
@@ -326,6 +359,7 @@ payload = {
     "regions_evaluated": result.regions_evaluated,
     "tests_with_good_region": result.tests_with_good_region,
     "good_region_count": result.good_region_count,
+    "stored_region_count": result.stored_region_count,
     "last_find_test": result.last_find_test,
     "find_count": result.find_count,
     "tests_without_new": result.tests_without_new,

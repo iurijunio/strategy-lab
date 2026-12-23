@@ -36,10 +36,10 @@ def sample_rows():
             "close": 600,
             "weekday_mask": 6,
             "trades": 450,
-            "net": 123.45,
+            "net": 150.625,
             "drawdown": 60.25,
             "fr": 2.5,
-            "weekday_trades": (80, 90, 100, 90, 90),
+            "weekday_trades": (80, 200, 250, 90, 90),
             "weekday_net": (10.5, 20.25, 30.0, 25.5, 37.2),
         },
         {
@@ -49,10 +49,10 @@ def sample_rows():
             "close": 660,
             "weekday_mask": 22,
             "trades": 520,
-            "net": -45.5,
+            "net": 45.0,
             "drawdown": 10.0,
             "fr": 4.5,
-            "weekday_trades": (100, 105, 110, 105, 100),
+            "weekday_trades": (100, 170, 180, 105, 170),
             "weekday_net": (-5.5, -10.0, -10.0, -10.0, -10.0),
         },
     ]
@@ -115,6 +115,41 @@ def rewrite_lines(folder, round_item, transform):
     temporary.replace(lines_path)
 
 
+def metadata_literal(connection, path):
+    def text(value):
+        return value.decode("utf-8") if isinstance(value, bytes) else str(value)
+
+    rows = connection.execute(
+        "SELECT key, value FROM parquet_kv_metadata(?)", [str(path)]
+    ).fetchall()
+    parts = []
+    for key, value in rows:
+        escaped = text(value).replace("'", "''")
+        parts.append(f"{text(key)}: '{escaped}'")
+    return "{" + ", ".join(parts) + "}"
+
+
+def rewrite_regions(folder, round_item, transform):
+    regions_path, _ = round_paths(folder, round_item.key)
+    temporary = regions_path.with_suffix(".new.parquet")
+    connection = duckdb.connect(":memory:")
+    try:
+        connection.execute(
+            "CREATE TABLE regions_data AS SELECT * FROM read_parquet(?)",
+            [str(regions_path)],
+        )
+        connection.execute(transform)
+        metadata = metadata_literal(connection, regions_path)
+        connection.execute(
+            "COPY regions_data TO ? "
+            f"(FORMAT PARQUET, COMPRESSION ZSTD, KV_METADATA {metadata})",
+            [str(temporary)],
+        )
+    finally:
+        connection.close()
+    temporary.replace(regions_path)
+
+
 def test_lines_leader_out_of_range_or_from_another_line_is_refused(tmp_path):
     round_item = probe_round()
     for index, transform in enumerate(
@@ -137,8 +172,10 @@ def test_lines_leader_out_of_range_or_from_another_line_is_refused(tmp_path):
 def test_lines_leader_not_first_member_is_refused(tmp_path):
     round_item = probe_round()
     first = dict(sample_rows()[0])
+    first["net"] = 450.0
+    first["drawdown"] = 50.0
     first["fr"] = 9.0
-    second = dict(first, genes=(1, 0, 0, 0), fr=8.0)
+    second = dict(first, genes=(1, 0, 0, 0), net=400.0, drawdown=50.0, fr=8.0)
     folder = tmp_path / "leader not first"
     lines = write_round(folder, round_item, [first, second])
     assert len(lines) == 1
@@ -163,6 +200,156 @@ def test_lines_with_wrong_column_type_are_refused(tmp_path):
         round_item,
         "ALTER TABLE lines_data ALTER COLUMN leader TYPE DOUBLE",
     )
+    with pytest.raises(SlabError) as info:
+        read_round(folder, round_item.key)
+    assert info.value.code == "round_file_corrupted"
+
+
+@pytest.mark.parametrize(
+    ("transform", "fragment"),
+    [
+        ("UPDATE regions_data SET drawdown = 0.0 WHERE start = 540", "drawdown"),
+        ("UPDATE regions_data SET drawdown = -1.0 WHERE start = 540", "drawdown"),
+        (
+            "UPDATE regions_data SET drawdown = 'NaN'::DOUBLE WHERE start = 540",
+            "drawdown",
+        ),
+        (
+            "UPDATE regions_data SET drawdown = 'Infinity'::DOUBLE WHERE start = 540",
+            "drawdown",
+        ),
+        ("UPDATE regions_data SET net = 'NaN'::DOUBLE WHERE start = 540", "net"),
+        ("UPDATE regions_data SET net = 'Infinity'::DOUBLE WHERE start = 540", "net"),
+        ("UPDATE regions_data SET net = '-Infinity'::DOUBLE WHERE start = 540", "net"),
+        (
+            "UPDATE regions_data SET net = 1e308::DOUBLE, "
+            "drawdown = 1e-308::DOUBLE WHERE start = 540",
+            "fr",
+        ),
+        (
+            "UPDATE regions_data SET weekday_net_1 = 'NaN'::DOUBLE WHERE start = 540",
+            "weekday_net_1",
+        ),
+        (
+            "UPDATE regions_data SET weekday_net_1 = 'Infinity'::DOUBLE "
+            "WHERE start = 540",
+            "weekday_net_1",
+        ),
+        (
+            "UPDATE regions_data SET weekday_net_1 = '-Infinity'::DOUBLE "
+            "WHERE start = 540",
+            "weekday_net_1",
+        ),
+        (
+            "UPDATE regions_data SET start = 630 WHERE start = 540",
+            "time order",
+        ),
+        (
+            'UPDATE regions_data SET "end" = 660 WHERE start = 540',
+            "time order",
+        ),
+        (
+            "UPDATE regions_data SET close = 570 WHERE start = 540",
+            "time order",
+        ),
+    ],
+)
+def test_invalid_region_values_are_refused(tmp_path, transform, fragment):
+    round_item = probe_round()
+    folder = tmp_path / "invalid regions"
+    write_round(folder, round_item, sample_rows())
+    rewrite_regions(folder, round_item, transform)
+    with pytest.raises(SlabError) as info:
+        read_round(folder, round_item.key)
+    assert info.value.code == "round_file_corrupted"
+    assert fragment in info.value.message
+
+
+@pytest.mark.parametrize(
+    ("transform", "fragment"),
+    [
+        (
+            "UPDATE regions_data SET position_level = 3 WHERE start = 540",
+            "position_level",
+        ),
+        (
+            "UPDATE regions_data SET position_level = -1 WHERE start = 540",
+            "position_level",
+        ),
+        (
+            "UPDATE regions_data SET weekday_mask = 128 WHERE start = 540",
+            "weekday_mask",
+        ),
+    ],
+)
+def test_out_of_range_position_and_weekday_mask_are_refused(
+    tmp_path, transform, fragment
+):
+    round_item = probe_round()
+    folder = tmp_path / "out of range"
+    write_round(folder, round_item, sample_rows())
+    rewrite_regions(folder, round_item, transform)
+    with pytest.raises(SlabError) as info:
+        read_round(folder, round_item.key)
+    assert info.value.code == "round_file_corrupted"
+    assert fragment in info.value.message
+
+
+def test_invalid_utf8_metadata_is_refused(tmp_path):
+    round_item = probe_round()
+    folder = tmp_path / "bad utf8"
+    write_round(folder, round_item, sample_rows())
+    regions_path, _ = round_paths(folder, round_item.key)
+    data = bytearray(regions_path.read_bytes())
+    index = data.find(b"regions")
+    assert index >= 0
+    data[index] = 0xFF
+    regions_path.write_bytes(data)
+    with pytest.raises(SlabError) as info:
+        read_round(folder, round_item.key)
+    assert info.value.code == "round_file_corrupted"
+
+
+def test_negative_net_round_still_reads(tmp_path):
+    round_item = probe_round()
+    folder = tmp_path / "negative net"
+    write_round(folder, round_item, sample_rows())
+    rewrite_regions(
+        folder,
+        round_item,
+        "UPDATE regions_data SET net = -150.625 WHERE start = 540",
+    )
+    stored = read_round(folder, round_item.key)
+    assert stored.regions["net"][0] == -150.625
+    assert stored.regions["fr"][0] == -150.625 / 60.25
+    assert stored.regions["weekday_net_1"][1] == -5.5
+
+
+def test_deeply_nested_gene_metadata_is_refused(tmp_path):
+    round_item = probe_round()
+    folder = tmp_path / "nested genes"
+    write_round(folder, round_item, sample_rows())
+    regions_path, _ = round_paths(folder, round_item.key)
+    temporary = regions_path.with_suffix(".nested.parquet")
+    nested = "[" * 20000 + "]" * 20000
+    metadata = (
+        "{"
+        f"{FORMAT_KEY}: '{FORMAT_VERSION}', "
+        f"{KIND_KEY}: 'regions', "
+        f"{ROUND_KEY_META}: '{round_item.key}', "
+        f"slab_round_genes: '{nested}'"
+        "}"
+    )
+    connection = duckdb.connect(":memory:")
+    try:
+        connection.execute(
+            "COPY (SELECT * FROM read_parquet(?)) TO ? "
+            f"(FORMAT PARQUET, COMPRESSION ZSTD, KV_METADATA {metadata})",
+            [str(regions_path), str(temporary)],
+        )
+    finally:
+        connection.close()
+    temporary.replace(regions_path)
     with pytest.raises(SlabError) as info:
         read_round(folder, round_item.key)
     assert info.value.code == "round_file_corrupted"

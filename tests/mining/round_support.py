@@ -8,6 +8,12 @@ from strategy_lab.config.paths import project_root
 from strategy_lab.mining.evaluation.prepared import prepare_round
 from strategy_lab.mining.planning.rounds import Gene, Round
 from strategy_lab.mining.evaluation.signal_cache import SignalCache
+from strategy_lab.mining.files.round_files import (
+    Column,
+    FLOAT_SQL,
+    INTEGER_SQL,
+    gene_sql_type,
+)
 from trading_core.candles.model import Candles
 from trading_core.contracts.params import ParamSpec
 from trading_core.contracts.strategy import Strategy
@@ -151,3 +157,24 @@ def search_with(tmp_path, **changes):
 
 def score_of(positions):
     return float(sum((index + 1) * value for index, value in enumerate(positions)))
+
+
+def region_columns(round_item):
+    columns = [
+        Column("start", INTEGER_SQL),
+        Column("end", INTEGER_SQL),
+        Column("close", INTEGER_SQL),
+        Column("weekday_mask", INTEGER_SQL),
+        Column("trades", INTEGER_SQL),
+        Column("net", FLOAT_SQL),
+        Column("drawdown", FLOAT_SQL),
+        Column("fr", FLOAT_SQL),
+    ]
+    for day in range(1, 8):
+        columns.append(Column(f"weekday_trades_{day}", INTEGER_SQL))
+    for day in range(1, 8):
+        columns.append(Column(f"weekday_net_{day}", FLOAT_SQL))
+    for gene in round_item.genes:
+        columns.append(Column(f"gene_{gene.name}", gene_sql_type(gene)))
+        columns.append(Column(f"position_{gene.name}", INTEGER_SQL))
+    return tuple(columns)

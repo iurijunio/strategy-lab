@@ -5,6 +5,7 @@ import pytest
 
 from strategy_lab.config.load import load_config
 from strategy_lab.config.paths import factory_path, project_root, user_path
+from strategy_lab.config.store import reset_value, set_value
 from strategy_lab.errors import SlabError
 
 NAME = "search"
@@ -339,4 +340,102 @@ def test_bad_factory_search_range_points_to_factory(tmp_path):
         code="config_invalid_value",
         file=FACTORY_FILE,
         field="stop_percent.from",
+    )
+
+
+def test_seed_min_fr_below_good_region_min_fr_is_refused(tmp_path):
+    root = make_root(tmp_path, user={"seed_min_fr": 1.5})
+    error = expect_error(
+        load_config,
+        root,
+        NAME,
+        code="config_invalid_value",
+        file=USER_FILE,
+        field="seed_min_fr",
+    )
+    assert "seed_min_fr" in error.message and "good_region_min_fr" in error.message
+    assert "seed_min_fr" in error.hint and "good_region_min_fr" in error.hint
+    raised_good = make_root(tmp_path / "raised good", user={"good_region_min_fr": 5.5})
+    expect_error(
+        load_config,
+        raised_good,
+        NAME,
+        code="config_invalid_value",
+        file=USER_FILE,
+        field="seed_min_fr",
+    )
+    factory = json.loads(json.dumps(FACTORY))
+    factory["seed_min_fr"] = 1.5
+    expect_error(
+        load_config,
+        make_root(tmp_path / "bad factory", factory=factory),
+        NAME,
+        code="config_invalid_value",
+        file=FACTORY_FILE,
+        field="seed_min_fr",
+    )
+
+
+def test_equal_seed_and_good_region_min_fr_is_accepted(tmp_path):
+    loaded = load_config(
+        make_root(tmp_path, user={"seed_min_fr": 2.0}),
+        NAME,
+    )
+    assert loaded.model.seed_min_fr == 2.0
+    assert loaded.model.good_region_min_fr == 2.0
+
+
+def test_config_set_and_reset_validate_seed_and_good_pair(tmp_path):
+    root = make_root(tmp_path)
+    expect_error(
+        set_value,
+        root,
+        NAME,
+        "good_region_min_fr",
+        6.0,
+        code="config_invalid_value",
+        file=USER_FILE,
+        field="seed_min_fr",
+    )
+    assert not user_path(root, NAME).exists()
+    loaded = set_value(root, NAME, "seed_min_fr", 2.0)
+    assert loaded.model.seed_min_fr == 2.0
+    expect_error(
+        set_value,
+        root,
+        NAME,
+        "seed_min_fr",
+        1.5,
+        code="config_invalid_value",
+        file=USER_FILE,
+        field="seed_min_fr",
+    )
+    loaded = set_value(root, NAME, "seed_min_fr", 6.0)
+    assert loaded.model.seed_min_fr == 6.0
+    loaded = set_value(root, NAME, "good_region_min_fr", 5.5)
+    assert loaded.model.good_region_min_fr == 5.5
+    expect_error(
+        reset_value,
+        root,
+        NAME,
+        "seed_min_fr",
+        code="config_invalid_value",
+        file=USER_FILE,
+        field="seed_min_fr",
+    )
+    loaded = reset_value(root, NAME, "good_region_min_fr")
+    assert loaded.model.good_region_min_fr == 2.0
+    loaded = reset_value(root, NAME, "seed_min_fr")
+    assert loaded.model.seed_min_fr == 5.0
+    other = make_root(
+        tmp_path / "reset good", user={"seed_min_fr": 1.5, "good_region_min_fr": 1.0}
+    )
+    expect_error(
+        reset_value,
+        other,
+        NAME,
+        "good_region_min_fr",
+        code="config_invalid_value",
+        file=USER_FILE,
+        field="seed_min_fr",
     )

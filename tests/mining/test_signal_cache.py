@@ -10,6 +10,13 @@ from strategy_lab.mining.evaluation.signal_cache import (
     SignalCache,
     signal_bytes,
 )
+from strategy_lab.mining.evaluation.prepared import prepare_round
+from round_support import (
+    probe_candles,
+    probe_instrument,
+    probe_round,
+    probe_strategy,
+)
 from trading_core.candles.model import Candles
 from trading_core.contracts.errors import ContractError
 from trading_core.contracts.params import ParamSpec
@@ -312,3 +319,139 @@ def test_concurrent_same_signal_and_multiple_keys():
     for (timeframe, level), result in mixed:
         check_equal(result, expected[(timeframe, level)], False)
     assert cache.size_bytes <= cache.limit_bytes
+
+
+def test_different_candles_do_not_share_cache_entries():
+    instrument = make_instrument()
+    strategy = make_strategy("probe_two", probe_two, False)
+    candles = make_candles()
+    changed = Candles(
+        ts=candles.ts,
+        open=candles.open + 1,
+        high=candles.high + 1,
+        low=candles.low + 1,
+        close=candles.close + 1,
+        volume=candles.volume,
+    )
+    first = resampled_from(candles, 5)
+    second = resampled_from(changed, 5)
+    assert first.identity != second.identity
+    cache = SignalCache.from_megabytes(1)
+    cache.signals(strategy, {"level": 1}, first, instrument)
+    result = cache.signals(strategy, {"level": 1}, second, instrument)
+    assert len(cache) == 2
+    expected = compute_signals(
+        strategy, {"level": 1}, bars_from(changed), 5, instrument
+    )
+    check_equal(result, expected, False)
+
+
+def test_equal_candles_prepared_twice_share_cache_entries():
+    cache = SignalCache.from_megabytes(1)
+    strategy = probe_strategy()
+    first = prepare_round(
+        probe_candles(),
+        strategy,
+        probe_round(),
+        probe_instrument(),
+        weekdays=(1, 2, 3, 4, 5),
+        last_entry_time=600,
+        forced_close_time=600,
+        time_step_minutes=30,
+        min_weekdays=1,
+        good_region_min_trades=1,
+        signal_cache=cache,
+    )
+    second = prepare_round(
+        probe_candles(),
+        strategy,
+        probe_round(),
+        probe_instrument(),
+        weekdays=(1, 2, 3, 4, 5),
+        last_entry_time=600,
+        forced_close_time=600,
+        time_step_minutes=30,
+        min_weekdays=1,
+        good_region_min_trades=1,
+        signal_cache=cache,
+    )
+    assert first.resampled.identity == second.resampled.identity
+    first_signal = cache.signals(
+        first.strategy, {"level": 100}, first.resampled, first.instrument
+    )
+    second_signal = cache.signals(
+        second.strategy, {"level": 100}, second.resampled, second.instrument
+    )
+    assert first_signal is second_signal
+    assert len(cache) == 1
+
+
+def test_candle_identity_is_computed_once_per_prepared_round(monkeypatch):
+    from strategy_lab.mining.evaluation import signal_cache as signal_cache_module
+
+    calls = []
+    original = signal_cache_module._candle_identity
+
+    def spy(*args):
+        calls.append(1)
+        return original(*args)
+
+    monkeypatch.setattr(signal_cache_module, "_candle_identity", spy)
+    cache = SignalCache.from_megabytes(1)
+    prepared = prepare_round(
+        probe_candles(),
+        probe_strategy(),
+        probe_round(),
+        probe_instrument(),
+        weekdays=(1, 2, 3, 4, 5),
+        last_entry_time=600,
+        forced_close_time=600,
+        time_step_minutes=30,
+        min_weekdays=1,
+        good_region_min_trades=1,
+        signal_cache=cache,
+    )
+    assert len(calls) == 1
+    for level in (100, 102, 100, 102):
+        cache.signals(
+            prepared.strategy, {"level": level}, prepared.resampled, prepared.instrument
+        )
+    assert len(calls) == 1
+
+
+def test_clear_during_signal_computation_does_not_store_stale_entry():
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocking_signal(open_, high, low, close, volume, tick, point, level):
+        started.set()
+        assert release.wait(timeout=5)
+        size = close.shape[0]
+        return np.zeros(size, dtype=np.bool_), np.zeros(size, dtype=np.bool_)
+
+    instrument = make_instrument()
+    strategy = make_strategy("blocking", blocking_signal, False)
+    resampled = resampled_from(make_candles(), 1)
+    cache = SignalCache.from_megabytes(1)
+    results = []
+    errors = []
+
+    def worker():
+        try:
+            results.append(cache.signals(strategy, {"level": 1}, resampled, instrument))
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    assert started.wait(timeout=5)
+    cache.clear()
+    release.set()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert errors == []
+    assert len(results) == 1
+    assert len(cache) == 0
+    assert cache.size_bytes == 0
+    cache.signals(strategy, {"level": 1}, resampled, instrument)
+    assert len(cache) == 1

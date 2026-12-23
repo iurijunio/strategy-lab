@@ -2,6 +2,7 @@ from strategy_lab.mining.evaluation.evaluation import daily_sharpe
 from strategy_lab.mining.search.round_regions import (
     empty_batch,
     good_chunk_for_test,
+    good_region_count_for_test,
     tracker_batch_for_test,
 )
 from strategy_lab.mining.search.round_result import (
@@ -31,6 +32,7 @@ class RoundState:
         self.regions_evaluated = 0
         self.tests_with_good = 0
         self.good_count = 0
+        self.stored_count = 0
         self.sharpe_count = 0
         self.sharpe_mean = 0.0
         self.sharpe_m2 = 0.0
@@ -61,12 +63,14 @@ class RoundState:
         regions = result.regions
         if regions is not None:
             self.regions_evaluated += int(regions.computed.sum())
+        good_count = good_region_count_for_test(result, self.min_trades, self.min_fr)
+        self.good_count += good_count
         chunk = good_chunk_for_test(
             self.prepared, positions, result, self.min_trades, self.min_fr
         )
         if chunk is not None and chunk.size:
             self.tests_with_good += 1
-            self.good_count += chunk.size
+            self.stored_count += chunk.size
             chunks.append(chunk)
         batch = tracker_batch_for_test(
             self.prepared,

@@ -9,6 +9,7 @@ class RoundSummary:
     discarded_tests: int
     tests_with_good_region: int
     good_region_count: int
+    stored_region_count: int
     lines: int
     lines_to_scan: int
     elapsed_seconds: float
@@ -36,6 +37,7 @@ def build_summary(result, lines):
         discarded_tests=int(result.discarded_tests),
         tests_with_good_region=int(result.tests_with_good_region),
         good_region_count=int(result.good_region_count),
+        stored_region_count=int(result.stored_region_count),
         lines=len(lines),
         lines_to_scan=int(sum(1 for line in lines if line.to_scan)),
         elapsed_seconds=float(result.elapsed_seconds),

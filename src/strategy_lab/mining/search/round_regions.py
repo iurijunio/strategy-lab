@@ -1,6 +1,6 @@
 import numpy as np
 
-from strategy_lab.mining.regions.region_batch import RegionBatch
+from strategy_lab.mining.regions.region_batch import RegionBatch, empty_batch
 from strategy_lab.mining.search.round_result import GoodRegionChunk
 
 CHUNK_FIELDS = (
@@ -18,18 +18,6 @@ CHUNK_FIELDS = (
 )
 
 
-def empty_batch(gene_count):
-    return RegionBatch(
-        genes=np.empty((0, gene_count), dtype=np.int64),
-        start=np.empty(0, dtype=np.int64),
-        end=np.empty(0, dtype=np.int64),
-        close=np.empty(0, dtype=np.int64),
-        weekday_mask=np.empty(0, dtype=np.int64),
-        trades=np.empty(0, dtype=np.int64),
-        fr=np.empty(0, dtype=np.float64),
-    )
-
-
 def _region_mask(regions, min_trades, min_fr):
     return (
         regions.computed
@@ -43,14 +31,48 @@ def _rows_genes(positions, rows):
     return np.repeat(np.asarray([positions], dtype=np.int64), int(rows), axis=0)
 
 
+def _best_rows(regions, pairs, groups):
+    fr = regions.fr[pairs, groups]
+    trades = regions.trades[pairs, groups]
+    order = np.lexsort(
+        (
+            regions.pair_close[pairs],
+            regions.pair_end[pairs],
+            -trades,
+            -fr,
+            groups,
+        )
+    )
+    sorted_groups = groups[order]
+    first = np.flatnonzero(np.append(True, sorted_groups[1:] != sorted_groups[:-1]))
+    chosen = np.sort(order[first])
+    return pairs[chosen], groups[chosen]
+
+
+def _good_rows(result, min_trades, min_fr):
+    if result.discarded or result.regions is None:
+        return None, None
+    mask = _region_mask(result.regions, min_trades, min_fr)
+    pairs, groups = np.nonzero(mask)
+    if pairs.size == 0:
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+    return pairs, groups
+
+
+def good_region_count_for_test(result, min_trades, min_fr):
+    if result.discarded or result.regions is None:
+        return 0
+    return int(_region_mask(result.regions, min_trades, min_fr).sum())
+
+
 def good_chunk_for_test(prepared, positions, result, min_trades, min_fr):
     if result.discarded or result.regions is None:
         return None
     regions = result.regions
-    mask = _region_mask(regions, min_trades, min_fr)
-    pairs, groups = np.nonzero(mask)
+    pairs, groups = _good_rows(result, min_trades, min_fr)
     if pairs.size == 0 or result.best is None:
         return None
+    pairs, groups = _best_rows(regions, pairs, groups)
     start = result.best.start
     grid = prepared.grids[start]
     return GoodRegionChunk(
@@ -74,10 +96,10 @@ def tracker_batch_for_test(
     if result.discarded or result.regions is None:
         return empty_batch(gene_count)
     regions = result.regions
-    mask = _region_mask(regions, min_trades, seed_min_fr)
-    pairs, groups = np.nonzero(mask)
+    pairs, groups = _good_rows(result, min_trades, seed_min_fr)
     if pairs.size == 0 or result.best is None:
         return empty_batch(gene_count)
+    pairs, groups = _best_rows(regions, pairs, groups)
     start = result.best.start
     grid = prepared.grids[start]
     return RegionBatch(

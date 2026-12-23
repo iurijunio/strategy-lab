@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -5,6 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from strategy_lab.config.paths import project_root
 from strategy_lab.mining.search import search_round
 from strategy_lab.mining.search.cells import CellLayout
 from strategy_lab.mining.evaluation.evaluation import TestResult
@@ -203,28 +207,59 @@ def test_run_round_refuses_mismatched_good_region_min_trades(tmp_path, monkeypat
         search_round.run_round(prepared, search, cores=1)
 
 
-def test_precompile_populates_and_no_new_signatures_in_round(tmp_path):
-    prepared = make_prepared()
-    precompile_round(prepared)
-    before = (
+PRECOMPILE_SCRIPT = r"""
+import json
+import sys
+import tempfile
+from dataclasses import replace
+from pathlib import Path
+
+sys.path.insert(0, str(Path.cwd() / "tests" / "mining"))
+
+from round_support import make_prepared, probe_round, probe_signal, search_with
+from strategy_lab.mining.evaluation.precompile import precompile_round
+from strategy_lab.mining.search import search_round
+from trading_core.engine import fast_kernel, regions_kernel
+
+timeframe = sys.argv[1]
+prepared = make_prepared(round_item=replace(probe_round(), timeframe=timeframe))
+
+def counts():
+    return (
         len(probe_signal.nopython_signatures),
         len(fast_kernel.run.nopython_signatures),
         len(regions_kernel.evaluate.nopython_signatures),
         len(regions_kernel.select.nopython_signatures),
     )
-    assert all(value > 0 for value in before)
+
+precompile_round(prepared)
+before = counts()
+with tempfile.TemporaryDirectory() as folder:
     search = search_with(
-        tmp_path,
+        Path(folder),
         max_tests_per_round=100,
         max_tests_without_new=0,
         batch_size=6,
     )
     result = search_round.run_round(prepared, search, cores=4)
-    assert result.tests == 24
-    after = (
-        len(probe_signal.nopython_signatures),
-        len(fast_kernel.run.nopython_signatures),
-        len(regions_kernel.evaluate.nopython_signatures),
-        len(regions_kernel.select.nopython_signatures),
+after = counts()
+print(json.dumps({"before": before, "after": after, "tests": result.tests}))
+"""
+
+
+@pytest.mark.parametrize("timeframe", ["M1", "M5"])
+def test_precompile_populates_and_no_new_signatures_in_round(tmp_path, timeframe):
+    script = tmp_path / "precompile_child.py"
+    script.write_text(PRECOMPILE_SCRIPT, encoding="utf-8")
+    completed = subprocess.run(
+        [sys.executable, str(script), timeframe],
+        cwd=project_root(),
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=True,
     )
-    assert after == before
+    payload = json.loads(completed.stdout.strip().splitlines()[-1])
+    assert all(value > 0 for value in payload["before"])
+    assert payload["tests"] == 24
+    assert payload["after"] == payload["before"]

@@ -152,6 +152,7 @@ def run_round(
             regions_evaluated=state.regions_evaluated,
             tests_with_good_region=state.tests_with_good,
             good_region_count=state.good_count,
+            stored_region_count=state.stored_count,
             last_find_test=tracker.last_find_test,
             find_count=tracker.find_count,
             tests_without_new=tracker.tests_without_new,

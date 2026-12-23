@@ -146,8 +146,8 @@ def prepare_bars(ts, close):
     if ts_arr.size and ts_arr.dtype.kind != "M":
         raise ContractError("wrong_type", "timestamps must be datetime64", field="bars")
     check_sorted_ts(ts_arr)
-    ts_us = np.ascontiguousarray(ts_arr.astype("datetime64[us]"))
-    close_values = np.ascontiguousarray(close_arr.astype(np.int64))
+    ts_us = np.ascontiguousarray(ts_arr.astype("datetime64[us]", copy=False))
+    close_values = np.ascontiguousarray(close_arr.astype(np.int64, copy=False))
     day_numbers = ts_us.astype("datetime64[D]").astype(np.int64)
     minute = np.ascontiguousarray(
         (ts_us.astype("datetime64[m]").astype(np.int64)) % DAY_MINUTES
@@ -191,6 +191,19 @@ def prepare_grid(
 ) -> RegionGrid:
     if bars is None:
         bars = prepare_bars(ts, close)
+    else:
+        if ts is not bars.ts and not np.array_equal(ts, bars.ts):
+            raise ContractError(
+                "bars_mismatch",
+                "timestamps must match the prepared bars",
+                field="bars",
+            )
+        if close is not bars.close and not np.array_equal(close, bars.close):
+            raise ContractError(
+                "bars_mismatch",
+                "close must match the prepared bars",
+                field="bars",
+            )
     start, last_entry_time, forced_close_time, step = _check_grid(
         start, last_entry_time, forced_close_time, step
     )

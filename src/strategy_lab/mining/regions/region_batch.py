@@ -40,6 +40,18 @@ class RegionBatch:
         return int(self.genes.shape[0])
 
 
+def empty_batch(gene_count):
+    return RegionBatch(
+        genes=np.empty((0, gene_count), dtype=np.int64),
+        start=np.empty(0, dtype=np.int64),
+        end=np.empty(0, dtype=np.int64),
+        close=np.empty(0, dtype=np.int64),
+        weekday_mask=np.empty(0, dtype=np.int64),
+        trades=np.empty(0, dtype=np.int64),
+        fr=np.empty(0, dtype=np.float64),
+    )
+
+
 def best_order(batch):
     if batch.size == 0:
         return np.empty(0, dtype=np.int64)

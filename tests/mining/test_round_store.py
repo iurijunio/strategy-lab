@@ -14,8 +14,12 @@ from strategy_lab.mining.evaluation.signal_cache import SignalCache
 from strategy_lab.mining.regions.near_copies import build_lines
 from strategy_lab.mining.files.round_files import TEMP_PREFIX, remove_round_leftovers
 from strategy_lab.mining.files.round_reader import read_round
+from strategy_lab.mining.search import round_state
 from strategy_lab.mining.search.round_regions import combine_chunks
-from strategy_lab.mining.search.round_result import END_STOPPED_BY_CALLER
+from strategy_lab.mining.search.round_result import (
+    END_STOPPED_BY_CALLER,
+    GoodRegionChunk,
+)
 from strategy_lab.mining.files.round_store import run_and_store_round
 from strategy_lab.mining.files.round_summary import RoundSummary
 
@@ -79,6 +83,8 @@ def test_run_and_store_matches_chunks_lines_and_summary(tmp_path):
     assert summary.discarded_tests == direct.discarded_tests
     assert summary.tests_with_good_region == direct.tests_with_good_region
     assert summary.good_region_count == direct.good_region_count
+    assert summary.stored_region_count == direct.stored_region_count
+    assert summary.stored_region_count == flat.size
     assert summary.lines == len(expected_lines)
     assert summary.lines_to_scan == sum(line.to_scan for line in expected_lines)
     assert summary.last_find_test == direct.last_find_test
@@ -99,6 +105,7 @@ def test_run_and_store_matches_chunks_lines_and_summary(tmp_path):
         "discarded_tests",
         "tests_with_good_region",
         "good_region_count",
+        "stored_region_count",
         "lines",
         "lines_to_scan",
         "elapsed_seconds",
@@ -182,6 +189,35 @@ def test_caller_stop_and_error_mid_round_leave_no_files(tmp_path):
     assert not [path for path in failed_folder.iterdir() if path.is_file()]
 
 
+def test_writer_refusal_stops_round_without_partial_files(tmp_path, monkeypatch):
+    prepared = make_prepared()
+    search = summary_search(tmp_path, batch_size=6, max_tests_per_round=100)
+
+    def bad_chunk(prepared_arg, positions, result, min_trades, min_fr):
+        start = prepared_arg.window_starts[0]
+        grid = prepared_arg.grids[start]
+        return GoodRegionChunk(
+            genes=np.asarray([positions], dtype=np.int64),
+            start=np.asarray([start], dtype=np.int64),
+            end=np.asarray([grid.pair_end[0]], dtype=np.int64),
+            close=np.asarray([grid.pair_close[0]], dtype=np.int64),
+            weekday_mask=np.asarray([grid.group_masks[0]], dtype=np.int64),
+            trades=np.asarray([1], dtype=np.int64),
+            net=np.asarray([np.nan], dtype=np.float64),
+            drawdown=np.asarray([1.0], dtype=np.float64),
+            fr=np.asarray([np.nan], dtype=np.float64),
+            weekday_trades=np.asarray([[1, 0, 0, 0, 0]], dtype=np.int64),
+            weekday_net=np.asarray([[np.nan, 0.0, 0.0, 0.0, 0.0]], dtype=np.float64),
+        )
+
+    monkeypatch.setattr(round_state, "good_chunk_for_test", bad_chunk)
+    folder = tmp_path / "refused"
+    with pytest.raises(ValueError, match="non-finite values in 'net'"):
+        run_and_store_round(folder, prepared, search, cores=1)
+    assert not list(folder.rglob("*.parquet"))
+    assert not [path for path in folder.iterdir() if path.is_file()]
+
+
 CHILD = r"""
 import sys
 import time
@@ -221,7 +257,7 @@ chunk = GoodRegionChunk(
     net=np.array([100.0], dtype=np.float64),
     drawdown=np.array([50.0], dtype=np.float64),
     fr=np.array([2.0], dtype=np.float64),
-    weekday_trades=np.array([[90, 90, 90, 90, 90]], dtype=np.int64),
+    weekday_trades=np.array([[90, 225, 225, 90, 90]], dtype=np.int64),
     weekday_net=np.array([[20.0, 20.0, 20.0, 20.0, 20.0]], dtype=np.float64),
 )
 for _ in range(3):

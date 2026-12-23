@@ -190,6 +190,13 @@ def _check_search(model: object, file: str) -> None:
     _check_known_list(model.target_types, "target_types", _TARGET_TYPES, file)
     check_range(model.stop_percent, "stop_percent", file, positive=True)
     check_range(model.target_multiple, "target_multiple", file, positive=True)
+    if model.seed_min_fr < model.good_region_min_fr:
+        invalid(
+            file,
+            "seed_min_fr",
+            f"Invalid value for field 'seed_min_fr' in '{file}': must be at least good_region_min_fr.",
+            "Set 'seed_min_fr' to a value greater than or equal to 'good_region_min_fr'.",
+        )
 
 
 def _check_known_list(values, field, allowed, file) -> None:

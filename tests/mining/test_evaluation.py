@@ -411,7 +411,7 @@ def test_prepared_candles_given_to_strategies_are_read_only():
     resampled = build(candles, make_round(), weekdays=(1,)).resampled
     for name in ("open", "high", "low", "close", "volume", "last"):
         assert not getattr(resampled, name).flags.writeable
-    assert candles.close.flags.writeable
+    assert not candles.close.flags.writeable
 
 
 @pytest.mark.parametrize("point_value", [1.0, 0.7])

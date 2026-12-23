@@ -55,7 +55,7 @@ The folders inside `trading_core` are `instruments`, `contracts`, `candles`, `en
 The market engine is a library: no `slab` command uses it yet. It lives in four folders of `src/trading_core/`:
 
 - `contracts/`: `params.py` (`ParamSpec`), `strategy.py` (`Strategy`), `values.py`, `trades.py` (`Trades`, `Trade`, `ExitReason`) and `errors.py`.
-- `engine/`: `timeframe.py` (candle grouping), `rules.py` (round rules), `levels.py` (stop and target levels), `kernel.py` (market kernel), `run.py` (`compute_signals`, `execute`, `run_strategy`), `function_check.py` and `function_walk.py`.
+- `engine/`: `timeframe.py` (candle grouping), `rules.py` (round rules), `levels.py` (stop and target levels), `kernel.py` (market kernel), `run.py` (`compute_signals`, `execute`, `run_strategy`), `fast.py`, `fast_types.py` and `fast_kernel.py` (fast execution by jumps between signals), `regions.py`, `regions_grid.py`, `regions_inputs.py` and `regions_kernel.py` (day and time regions in one pass), `function_check.py` and `function_walk.py`.
 - `strategies/`: `channel_breakout.py`, the first strategy (`channel_breakout`, "Rompimento de canal").
 - `conformance/`: `compare.py` and `render.py`, which compare trades and report the first difference.
 
