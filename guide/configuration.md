@@ -97,7 +97,8 @@ Sheet of an asset. The name uses lowercase letters, digits and `_`. `configs/ins
 - `timeframes` are written as `M` followed by minutes from 1 to 1440, without repeats.
 - `trading_days` accepts `mon`, `tue`, `wed`, `thu`, `fri`, `sat` and `sun`, without repeats.
 - Times use `HH:MM`. `last_entry_time` is later than `first_entry_time`; `forced_close_time` is not earlier than `last_entry_time`. Both `last_entry_time` and `forced_close_time` must be `first_entry_time` plus a multiple of `time_step_minutes`, with at least one step before `last_entry_time`. `trading_days` needs at least `min_weekdays` days.
-- `stop_points` holds a `default` range and optional ranges per timeframe. Ranges take `from`, `to` and `step`, without `test_zero`. Values must be at least one tick.
+- A misaligned `last_entry_time` or `forced_close_time` is refused by `slab search plan` and `slab search start`, not when the value is saved.
+- `stop_points` holds a `default` range and optional ranges per timeframe. Ranges take `from`, `to` and `step`, without `test_zero`. Values must be at least one tick. Fractional values are accepted when they are a multiple of `tick_size`.
 
 | Field | Factory | Accepts |
 |---|---|---|

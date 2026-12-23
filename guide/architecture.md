@@ -8,9 +8,10 @@
 | `src/strategy_lab/cli/` | `slab` commands |
 | `src/strategy_lab/config/` | reading, checking and saving configuration |
 | `src/strategy_lab/importing/` | source snapshot, copy, validation and import steps |
-| `src/strategy_lab/storage/` | SQLite database, catalog, checked reading and candle maintenance |
+| `src/strategy_lab/storage/` | SQLite database, candle catalog and maintenance, candle pins and queue tables |
+| `src/strategy_lab/mining/` | search planning, signal cache, round evaluation, near copies, new finds, pyribs search and round files |
 | `src/strategy_lab/platform/` | everything that depends on the operating system: hardware memory and cores, data path, file lock, links and SQLite |
-| `src/strategy_lab/jobs/` | queued task preparation, worker lock and crash recovery, round runner, screen |
+| `src/strategy_lab/jobs/` | task preparation, worker lock and crash recovery, search rounds, screen and job management |
 | `configs/defaults/` | factory values |
 | `data/source/WIN_N/` | WIN one-minute candles, one Parquet file per year, versioned in git |
 | `data/` (the rest) | databases and working files of each device, out of git |
@@ -53,7 +54,7 @@ The folders inside `trading_core` are `instruments`, `contracts`, `candles`, `en
 
 ## Market engine
 
-The market engine is a library: no `slab` command uses it yet. It lives in four folders of `src/trading_core/`:
+The market engine is a library used by `slab worker` to run automatic searches. Its pieces live in four folders of `src/trading_core/`:
 
 - `contracts/`: `params.py` (`ParamSpec`), `strategy.py` (`Strategy`), `values.py`, `trades.py` (`Trades`, `Trade`, `ExitReason`) and `errors.py`.
 - `engine/`: `timeframe.py` (candle grouping), `rules.py` (round rules), `levels.py` (stop and target levels), `kernel.py` (market kernel), `run.py` (`compute_signals`, `execute`, `run_strategy`), `fast.py`, `fast_types.py` and `fast_kernel.py` (fast execution by jumps between signals), `regions.py`, `regions_grid.py`, `regions_inputs.py` and `regions_kernel.py` (day and time regions in one pass), `function_check.py` and `function_walk.py`.
@@ -62,9 +63,9 @@ The market engine is a library: no `slab` command uses it yet. It lives in four 
 
 Signal and execution are separate. `compute_signals` calls the strategy once and returns booleans per one-minute candle. `execute` runs the market kernel, so one signal can serve many stops, targets and time windows.
 
-The signal check requires Numba `nopython` and `nogil`, and refuses `parallel`, `fastmath` and the disk cache. It also checks the functions the strategy calls. `run_strategy` does not call `check_signal` on purpose. The loader planned for stage 4 must call `check_signal(strategy)` before running anything.
+The signal check requires Numba `nopython` and `nogil`, and refuses `parallel`, `fastmath` and the disk cache. It also checks the functions the strategy calls. `run_strategy` does not call `check_signal` on purpose. Task preparation calls `check_signal(strategy)` before running anything and refuses a failing strategy with `strategy_invalid`.
 
-Numba is pinned to 0.68.1. The disk cache stays off until stage 4, because Numba does not invalidate cached code when a called function in another file changes (Numba issue #8851).
+Numba is pinned to 0.68.1. The disk cache stays off, because Numba does not invalidate cached code when a called function in another file changes (Numba issue #8851).
 
 Reference trades live in `tests/reference/`: 84 cases and 204,596 trades over WIN one-minute candles from 2021-03-16 to 2025-12-31. The engine tests compare against them.
 
@@ -76,6 +77,15 @@ Reference trades live in `tests/reference/`: 84 cases and 204,596 trades over WI
 - `data/import.lock`: process lock that serializes import, verify and delete.
 
 `slab candles delete` removes the catalog rows for the instrument in one transaction, then removes `data_path/candles/<instrument>` without following links out of the data folder.
+
+## Automatic search
+
+- `slab search plan <strategy> <instrument>` shows rounds and combinations without running.
+- `slab search start <strategy> <instrument>` queues a task, and `slab worker` runs queued tasks until the queue is empty.
+- Each task pins its candle files, keeps a configuration copy and a code signature, and resumes only from finished rounds.
+- Every round writes two Parquet files in the task result folder. The names are the URL-encoded round key plus `.regions.parquet` for good regions or `.lines.parquet` for final lines.
+- Round files use format version 2. `weekday_mask` sets one bit per ISO weekday, with Monday as bit 0.
+- `slab search results` and `slab search export` read finished rounds through in-memory DuckDB with a memory limit.
 
 ## Changing code
 
