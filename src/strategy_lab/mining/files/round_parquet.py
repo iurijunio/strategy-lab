@@ -1,0 +1,124 @@
+import numpy as np
+
+from strategy_lab.mining.files.round_files import (
+    INTEGER_SQL,
+    gene_sql_type,
+    sql_identifier,
+)
+from strategy_lab.mining.planning.genes import WINDOW_START_GENE
+from strategy_lab.mining.planning.time_value import minutes_value
+from strategy_lab.mining.regions.region_batch import RegionBatch
+
+
+def gene_table(gene):
+    if gene.name == WINDOW_START_GENE:
+        return np.asarray(
+            [minutes_value(value) for value in gene.values], dtype=np.int64
+        )
+    if gene_sql_type(gene) == INTEGER_SQL:
+        return np.asarray(gene.values, dtype=np.int64)
+    return np.asarray(gene.values, dtype=np.float64)
+
+
+def chunk_arrays(round_item, weekdays, chunk):
+    count = chunk.size
+    if chunk.genes.shape[1] != len(round_item.genes):
+        raise ValueError("chunk genes do not match the round genes")
+    if chunk.weekday_trades.shape[1] != len(weekdays):
+        raise ValueError("chunk weekday columns do not match the round weekdays")
+    weekday_trades = np.zeros((count, 7), dtype=np.int64)
+    weekday_net = np.zeros((count, 7), dtype=np.float64)
+    weekday_mask = np.zeros(count, dtype=np.int64)
+    for slot, day in enumerate(weekdays):
+        weekday_mask |= ((chunk.weekday_mask >> slot) & 1) << (day - 1)
+        weekday_trades[:, day - 1] = chunk.weekday_trades[:, slot]
+        weekday_net[:, day - 1] = chunk.weekday_net[:, slot]
+    arrays = {
+        "start": np.ascontiguousarray(chunk.start, dtype=np.int64),
+        "end": np.ascontiguousarray(chunk.end, dtype=np.int64),
+        "close": np.ascontiguousarray(chunk.close, dtype=np.int64),
+        "weekday_mask": weekday_mask,
+        "trades": np.ascontiguousarray(chunk.trades, dtype=np.int64),
+        "net": np.ascontiguousarray(chunk.net, dtype=np.float64),
+        "drawdown": np.ascontiguousarray(chunk.drawdown, dtype=np.float64),
+        "fr": np.ascontiguousarray(chunk.fr, dtype=np.float64),
+    }
+    for day in range(1, 8):
+        arrays[f"weekday_trades_{day}"] = np.ascontiguousarray(
+            weekday_trades[:, day - 1]
+        )
+    for day in range(1, 8):
+        arrays[f"weekday_net_{day}"] = np.ascontiguousarray(weekday_net[:, day - 1])
+    for index, gene in enumerate(round_item.genes):
+        positions = np.ascontiguousarray(chunk.genes[:, index], dtype=np.int64)
+        table = gene_table(gene)
+        arrays[f"gene_{gene.name}"] = np.ascontiguousarray(
+            table[positions], dtype=table.dtype
+        )
+        arrays[f"position_{gene.name}"] = positions
+    return arrays
+
+
+def empty_batch(gene_count):
+    return RegionBatch(
+        genes=np.empty((0, gene_count), dtype=np.int64),
+        start=np.empty(0, dtype=np.int64),
+        end=np.empty(0, dtype=np.int64),
+        close=np.empty(0, dtype=np.int64),
+        weekday_mask=np.empty(0, dtype=np.int64),
+        trades=np.empty(0, dtype=np.int64),
+        fr=np.empty(0, dtype=np.float64),
+    )
+
+
+def collect_parts(connection, parts, round_item, total_rows):
+    gene_count = len(round_item.genes)
+    if total_rows == 0:
+        return empty_batch(gene_count)
+    position_names = [f"position_{gene.name}" for gene in round_item.genes]
+    selected = position_names + [
+        "start",
+        "end",
+        "close",
+        "weekday_mask",
+        "trades",
+        "fr",
+    ]
+    query = (
+        f"SELECT {', '.join(sql_identifier(name) for name in selected)} "
+        "FROM read_parquet(?, file_row_number=true) ORDER BY file_row_number"
+    )
+    genes = np.empty((total_rows, len(position_names)), dtype=np.int64)
+    integer_names = (
+        "start",
+        "end",
+        "close",
+        "weekday_mask",
+        "trades",
+    )
+    arrays = {name: np.empty(total_rows, dtype=np.int64) for name in integer_names}
+    arrays["fr"] = np.empty(total_rows, dtype=np.float64)
+    offset = 0
+    for part in parts:
+        raw = connection.execute(query, [str(part)]).fetchnumpy()
+        count = len(raw[selected[0]])
+        end = offset + count
+        if end > total_rows:
+            raise ValueError("round parts contain more rows than expected")
+        for index, name in enumerate(position_names):
+            genes[offset:end, index] = raw[name]
+        for name in integer_names:
+            arrays[name][offset:end] = raw[name]
+        arrays["fr"][offset:end] = raw["fr"]
+        offset = end
+    if offset != total_rows:
+        raise ValueError("round parts contain fewer rows than expected")
+    return RegionBatch(
+        genes=genes,
+        start=arrays["start"],
+        end=arrays["end"],
+        close=arrays["close"],
+        weekday_mask=arrays["weekday_mask"],
+        trades=arrays["trades"],
+        fr=arrays["fr"],
+    )

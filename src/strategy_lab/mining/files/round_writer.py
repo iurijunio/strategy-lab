@@ -4,7 +4,6 @@ from uuid import uuid4
 
 import numpy as np
 
-from strategy_lab.mining.planning.genes import WINDOW_START_GENE
 from strategy_lab.mining.files.round_files import (
     KIND_LINES,
     KIND_REGIONS,
@@ -12,7 +11,6 @@ from strategy_lab.mining.files.round_files import (
     TEMP_PREFIX,
     cast_columns,
     copy_to_parquet,
-    gene_sql_type,
     quote_columns,
     region_columns,
     remove_if_present,
@@ -21,8 +19,10 @@ from strategy_lab.mining.files.round_files import (
     sql_identifier,
     sync_and_replace,
 )
-from strategy_lab.mining.planning.time_value import minutes_value
-from strategy_lab.mining.regions.region_batch import RegionBatch
+from strategy_lab.mining.files.round_parquet import (
+    chunk_arrays,
+    collect_parts,
+)
 from trading_core.candles.duckdb_session import memory_connection
 
 
@@ -62,59 +62,12 @@ class RoundWriter:
         self._stack.close()
         self._connection = None
 
-    def _gene_table(self, gene):
-        if gene.name == WINDOW_START_GENE:
-            return np.asarray(
-                [minutes_value(value) for value in gene.values], dtype=np.int64
-            )
-        if gene_sql_type(gene) == "BIGINT":
-            return np.asarray(gene.values, dtype=np.int64)
-        return np.asarray(gene.values, dtype=np.float64)
-
-    def _chunk_arrays(self, chunk):
-        count = chunk.size
-        if chunk.genes.shape[1] != len(self.round_item.genes):
-            raise ValueError("chunk genes do not match the round genes")
-        if chunk.weekday_trades.shape[1] != len(self.weekdays):
-            raise ValueError("chunk weekday columns do not match the round weekdays")
-        weekday_trades = np.zeros((count, 7), dtype=np.int64)
-        weekday_net = np.zeros((count, 7), dtype=np.float64)
-        weekday_mask = np.zeros(count, dtype=np.int64)
-        for slot, day in enumerate(self.weekdays):
-            weekday_mask |= ((chunk.weekday_mask >> slot) & 1) << (day - 1)
-            weekday_trades[:, day - 1] = chunk.weekday_trades[:, slot]
-            weekday_net[:, day - 1] = chunk.weekday_net[:, slot]
-        arrays = {
-            "start": np.ascontiguousarray(chunk.start, dtype=np.int64),
-            "end": np.ascontiguousarray(chunk.end, dtype=np.int64),
-            "close": np.ascontiguousarray(chunk.close, dtype=np.int64),
-            "weekday_mask": weekday_mask,
-            "trades": np.ascontiguousarray(chunk.trades, dtype=np.int64),
-            "net": np.ascontiguousarray(chunk.net, dtype=np.float64),
-            "drawdown": np.ascontiguousarray(chunk.drawdown, dtype=np.float64),
-            "fr": np.ascontiguousarray(chunk.fr, dtype=np.float64),
-        }
-        for day in range(1, 8):
-            arrays[f"weekday_trades_{day}"] = np.ascontiguousarray(
-                weekday_trades[:, day - 1]
-            )
-        for day in range(1, 8):
-            arrays[f"weekday_net_{day}"] = np.ascontiguousarray(weekday_net[:, day - 1])
-        for index, gene in enumerate(self.round_item.genes):
-            positions = np.ascontiguousarray(chunk.genes[:, index], dtype=np.int64)
-            table = self._gene_table(gene)
-            arrays[f"gene_{gene.name}"] = np.ascontiguousarray(
-                table[positions], dtype=table.dtype
-            )
-            arrays[f"position_{gene.name}"] = positions
-        return arrays
-
     def on_good_regions(self, chunk):
         if self._closed:
             raise RuntimeError("round writer is closed")
         if chunk.size == 0:
             return
-        arrays = self._chunk_arrays(chunk)
+        arrays = chunk_arrays(self.round_item, self.weekdays, chunk)
         if set(arrays) != {column.name for column in self.columns}:
             raise ValueError("chunk columns do not match the round columns")
         connection = self._connect()
@@ -137,47 +90,7 @@ class RoundWriter:
         self._rows += chunk.size
 
     def collect_batch(self):
-        gene_count = len(self.round_item.genes)
-        if self._rows == 0:
-            return RegionBatch(
-                genes=np.empty((0, gene_count), dtype=np.int64),
-                start=np.empty(0, dtype=np.int64),
-                end=np.empty(0, dtype=np.int64),
-                close=np.empty(0, dtype=np.int64),
-                weekday_mask=np.empty(0, dtype=np.int64),
-                trades=np.empty(0, dtype=np.int64),
-                fr=np.empty(0, dtype=np.float64),
-            )
-        connection = self._connect()
-        position_names = [f"position_{gene.name}" for gene in self.round_item.genes]
-        selected = position_names + [
-            "start",
-            "end",
-            "close",
-            "weekday_mask",
-            "trades",
-            "fr",
-        ]
-        query = (
-            f"SELECT {', '.join(sql_identifier(name) for name in selected)} "
-            "FROM read_parquet(?, filename=true, file_row_number=true) "
-            "ORDER BY filename, file_row_number"
-        )
-        raw = connection.execute(
-            query, [[str(part) for part in self._parts]]
-        ).fetchnumpy()
-        genes = np.column_stack(
-            [np.asarray(raw[name], dtype=np.int64) for name in position_names]
-        )
-        return RegionBatch(
-            genes=np.ascontiguousarray(genes, dtype=np.int64),
-            start=np.asarray(raw["start"], dtype=np.int64),
-            end=np.asarray(raw["end"], dtype=np.int64),
-            close=np.asarray(raw["close"], dtype=np.int64),
-            weekday_mask=np.asarray(raw["weekday_mask"], dtype=np.int64),
-            trades=np.asarray(raw["trades"], dtype=np.int64),
-            fr=np.asarray(raw["fr"], dtype=np.float64),
-        )
+        return collect_parts(self._connect(), self._parts, self.round_item, self._rows)
 
     def _empty_arrays(self, columns):
         return {
@@ -188,11 +101,9 @@ class RoundWriter:
         connection = self._connect()
         metadata = round_metadata(self.round_item.key, KIND_REGIONS)
         if self._parts:
-            query = (
-                f"SELECT {quote_columns(self.columns)} "
-                "FROM read_parquet(?, filename=true, file_row_number=true) "
-                "ORDER BY filename, file_row_number"
-            )
+            connection.execute("SET threads = 1")
+            connection.execute("SET preserve_insertion_order = true")
+            query = f"SELECT {quote_columns(self.columns)} FROM read_parquet(?)"
             copy_to_parquet(
                 connection,
                 query,

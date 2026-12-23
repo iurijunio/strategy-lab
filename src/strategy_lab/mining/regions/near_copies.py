@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numba
@@ -20,13 +21,59 @@ REASON_BEST_FR_BELOW_SEED_MIN = "best_fr_below_seed_min"
 @dataclass(frozen=True, slots=True)
 class Line:
     leader: int
-    members: tuple[int, ...]
+    members: Sequence[int]
     median_fr: float
     best_fr: float
     member_count: int
     good_marker: bool
     to_scan: bool
     reason: str | None
+
+
+class LineMembers:
+    __slots__ = ("_values", "_start", "_end")
+
+    def __init__(self, values, start, end):
+        self._values = values
+        self._start = int(start)
+        self._end = int(end)
+
+    def __len__(self):
+        return self._end - self._start
+
+    def __iter__(self):
+        for index in range(self._start, self._end):
+            yield int(self._values[index])
+
+    def __getitem__(self, item):
+        size = self._end - self._start
+        if isinstance(item, slice):
+            return tuple(
+                int(value) for value in self._values[self._start : self._end][item]
+            )
+        index = int(item)
+        if index < 0:
+            index += size
+        if index < 0 or index >= size:
+            raise IndexError("member index out of range")
+        return int(self._values[self._start + index])
+
+    def __eq__(self, other):
+        if isinstance(other, LineMembers):
+            if len(self) != len(other):
+                return False
+            return all(left == right for left, right in zip(self, other))
+        if isinstance(other, (tuple, list)):
+            if len(self) != len(other):
+                return False
+            return all(left == right for left, right in zip(self, other))
+        return NotImplemented
+
+    def __hash__(self):
+        return hash(tuple(self))
+
+    def __repr__(self):
+        return repr(tuple(self))
 
 
 @njit(nogil=True)
@@ -152,39 +199,56 @@ def build_lines(
         leader_of,
         table,
     )
-    groups = {}
-    ordered_groups = []
-    for row in order:
-        row = int(row)
-        leader = int(leader_of[row])
-        members = groups.get(leader)
-        if members is None:
-            members = []
-            groups[leader] = members
-            ordered_groups.append((leader, members))
-        members.append(row)
-    built = []
+    del windows, table
+    is_leader = leader_of == np.arange(size, dtype=np.int64)
+    leaders = order[is_leader[order]]
+    line_count = leaders.shape[0]
+    leader_slot = np.empty(size, dtype=np.int64)
+    leader_slot[leaders] = np.arange(line_count, dtype=np.int64)
+    row_slot = leader_slot[leader_of]
+    del leader_slot, leader_of, is_leader
+    counts = np.bincount(row_slot, minlength=line_count).astype(np.int64)
+    offsets = np.empty(line_count + 1, dtype=np.int64)
+    offsets[0] = 0
+    np.cumsum(counts, out=offsets[1:])
+    slot_in_order = row_slot[order]
+    members = order[np.argsort(slot_in_order, kind="stable")]
+    leader_rank = rank[leaders]
+    del slot_in_order, row_slot, order, rank
+    median_fr = np.empty(line_count, dtype=np.float64)
+    best_fr = np.empty(line_count, dtype=np.float64)
     fr = batch.fr
-    for leader, members in ordered_groups:
-        count = len(members)
-        values = sorted(float(fr[row]) for row in members)
+    for slot in range(line_count):
+        start = int(offsets[slot])
+        end = int(offsets[slot + 1])
+        count = end - start
+        segment = members[start:end]
+        values = sorted(float(fr[row]) for row in segment)
         middle = count // 2
         if count % 2:
-            median_fr = values[middle]
+            median_fr[slot] = values[middle]
         else:
-            median_fr = (values[middle - 1] + values[middle]) / 2.0
-        best_fr = float(fr[leader])
-        to_scan = bool(best_fr >= seed_min_fr)
-        line = Line(
-            leader=leader,
-            members=tuple(members),
-            median_fr=median_fr,
-            best_fr=best_fr,
-            member_count=count,
-            good_marker=bool(count >= good_marker_min_members),
-            to_scan=to_scan,
-            reason=None if to_scan else REASON_BEST_FR_BELOW_SEED_MIN,
+            median_fr[slot] = (values[middle - 1] + values[middle]) / 2.0
+        best_fr[slot] = float(fr[int(leaders[slot])])
+    sort_order = np.lexsort((leader_rank, -best_fr, -median_fr))
+    lines = []
+    for slot in sort_order:
+        slot = int(slot)
+        start = int(offsets[slot])
+        end = int(offsets[slot + 1])
+        count = end - start
+        line_best = float(best_fr[slot])
+        to_scan = bool(line_best >= seed_min_fr)
+        lines.append(
+            Line(
+                leader=int(leaders[slot]),
+                members=LineMembers(members, start, end),
+                median_fr=float(median_fr[slot]),
+                best_fr=line_best,
+                member_count=count,
+                good_marker=bool(count >= good_marker_min_members),
+                to_scan=to_scan,
+                reason=None if to_scan else REASON_BEST_FR_BELOW_SEED_MIN,
+            )
         )
-        built.append((int(rank[leader]), line))
-    built.sort(key=lambda item: (-item[1].median_fr, -item[1].best_fr, item[0]))
-    return tuple(line for _, line in built)
+    return tuple(lines)
