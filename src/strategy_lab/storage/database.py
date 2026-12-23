@@ -2,11 +2,12 @@ import sqlite3
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 from strategy_lab.errors import SlabError
 from strategy_lab.platform.sqlite_version import check_sqlite_version
-from strategy_lab.storage.schema import MIGRATIONS, TABLES_BY_VERSION
+from strategy_lab.storage.schema import MIGRATIONS
 
 DATABASE_FILENAME = "slab.db"
 SCHEMA_VERSION = max(MIGRATIONS)
@@ -128,19 +129,63 @@ def _validated_version(connection: sqlite3.Connection) -> int:
     if version > SCHEMA_VERSION:
         raise _unsupported(version)
     if version > 0:
-        expected = TABLES_BY_VERSION.get(version, ())
         existing = {
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
+        expected = _expected_schema(version)
         for table in expected:
             if table not in existing:
                 raise _invalid_database(
                     f"Database schema version {version} is missing table '{table}'"
                 )
+        for table, columns in expected.items():
+            actual = {
+                row[1] for row in connection.execute(f"PRAGMA table_info({table})")
+            }
+            for column in columns:
+                if column not in actual:
+                    raise _invalid_database(
+                        f"Database schema version {version} table '{table}'"
+                        f" is missing column '{column}'"
+                    )
     return version
+
+
+@lru_cache(maxsize=None)
+def _expected_from_statements(
+    statements: tuple[str, ...],
+) -> dict[str, tuple[str, ...]]:
+    connection = sqlite3.connect(":memory:")
+    try:
+        for statement in statements:
+            connection.execute(statement)
+        tables = [
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND name NOT LIKE 'sqlite_%'"
+            )
+        ]
+        return {
+            table: tuple(
+                row[1] for row in connection.execute(f"PRAGMA table_info({table})")
+            )
+            for table in tables
+        }
+    finally:
+        connection.close()
+
+
+def _expected_schema(version: int) -> dict[str, tuple[str, ...]]:
+    statements = tuple(
+        statement
+        for target in range(1, version + 1)
+        for statement in MIGRATIONS.get(target, ())
+    )
+    return _expected_from_statements(statements)
 
 
 def _schema_version(connection: sqlite3.Connection) -> int:

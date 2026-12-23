@@ -14,7 +14,12 @@ from strategy_lab.importing.storage import (
 )
 from strategy_lab.platform.file_lock import file_lock
 from strategy_lab.storage.candles.reader import read_all_candles_without_cut
-from strategy_lab.storage.candles.catalog import CatalogEntry, list_entries, replace_months
+from strategy_lab.storage.candles.catalog import (
+    CatalogEntry,
+    list_entries,
+    replace_months,
+)
+from strategy_lab.storage.queue.candle_files import list_instrument_candle_files
 from trading_core.candles._arrays import to_micros
 from trading_core.candles.model import FIELDS, Candles, empty_candles
 from trading_core.candles.signature import signature
@@ -97,6 +102,11 @@ def import_candles(
         source_months = source_candles.split_by_month()
         stored_months = _window(stored, start, end).split_by_month()
         by_month = {entry.month: entry for entry in entries}
+        pinned_versions = {}
+        for item in list_instrument_candle_files(data_path, instrument_name):
+            current = pinned_versions.get(item.month, 0)
+            if item.version > current:
+                pinned_versions[item.month] = item.version
         pending = []
         for month in sorted(source_months):
             month_candles = source_months[month]
@@ -104,7 +114,8 @@ def import_candles(
             if old is not None and signature(old) == signature(month_candles):
                 continue
             entry = by_month.get(month)
-            version = entry.version + 1 if entry is not None else 1
+            current_version = entry.version if entry is not None else 0
+            version = max(current_version, pinned_versions.get(month, 0)) + 1
             pending.append((month, version, month_candles))
         cleanup_untracked(data_path, instrument_name, entries)
         imported_at = moment.astimezone(timezone.utc).isoformat()

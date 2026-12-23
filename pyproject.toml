@@ -30,7 +30,7 @@ packages = ["src/strategy_lab", "src/trading_core"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--import-mode=importlib"]
-pythonpath = ["tests/mining"]
+pythonpath = ["tests/mining", "tests/importing", "tests/storage"]
 
 [tool.uv]
 python-preference = "managed"

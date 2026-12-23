@@ -4,6 +4,8 @@ from strategy_lab.errors import SlabError
 from strategy_lab.platform.links import is_link
 from strategy_lab.storage.candles.reader import CANDLE_FORMAT_VERSION
 from strategy_lab.storage.candles.catalog import CatalogEntry
+from strategy_lab.storage.database import DATABASE_FILENAME
+from strategy_lab.storage.queue.candle_files import list_instrument_candle_files
 from trading_core.candles.errors import CandleFileError
 from trading_core.candles.model import Candles
 from trading_core.candles.signature import signature
@@ -59,6 +61,11 @@ def cleanup_untracked(
     if is_link(root) or is_link(folder) or not folder.is_dir():
         return
     tracked = {entry.relative_path for entry in entries}
+    if (data_path / DATABASE_FILENAME).is_file():
+        tracked.update(
+            item.relative_path
+            for item in list_instrument_candle_files(data_path, instrument_name)
+        )
     _clean_folder(data_path, folder, tracked)
 
 

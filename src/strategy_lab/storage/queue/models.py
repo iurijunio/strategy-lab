@@ -74,3 +74,10 @@ class CandleFileRef:
     version: int
     relative_path: str
     signature: str
+    candle_format_version: int
+    candle_count: int
+    first_ts: int
+    last_ts: int
+    price_scale: int
+    timezone: str
+    clock_offset_minutes: int

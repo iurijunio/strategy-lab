@@ -103,12 +103,15 @@ MIGRATIONS = {
             version INTEGER NOT NULL,
             relative_path TEXT NOT NULL,
             signature TEXT NOT NULL,
+            candle_format_version INTEGER NOT NULL,
+            candle_count INTEGER NOT NULL,
+            first_ts INTEGER NOT NULL,
+            last_ts INTEGER NOT NULL,
+            price_scale INTEGER NOT NULL,
+            timezone TEXT NOT NULL,
+            clock_offset_minutes INTEGER NOT NULL,
             PRIMARY KEY (task_id, instrument, month)
         )
         """,
     ),
-}
-TABLES_BY_VERSION = {
-    1: ("candle_files",),
-    2: ("candle_files", "tasks", "rounds", "attempts", "task_candle_files"),
 }

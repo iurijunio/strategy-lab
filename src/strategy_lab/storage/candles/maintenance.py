@@ -15,9 +15,11 @@ from strategy_lab.storage.candles.catalog import (
     list_entries,
 )
 from strategy_lab.storage.database import DATABASE_FILENAME
+from strategy_lab.storage.queue.candle_files import task_ids_pinning_instrument
 from trading_core.candles.signature import signature as candle_signature
 
 DELETE_HINT = "Close programs using the folder and run the delete command again."
+IN_USE_HINT = "Delete the tasks that use these candles first and try again."
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,10 @@ def delete_candles(data_path: Path, instrument: str) -> DeleteResult:
         present = os.path.lexists(folder)
         if not entries and not present:
             raise _not_found(instrument)
+        if (path / DATABASE_FILENAME).is_file():
+            in_use = task_ids_pinning_instrument(path, instrument)
+            if in_use:
+                raise _in_use(instrument, in_use)
         if is_link(path / "candles"):
             raise _delete_error(instrument, folder, "parent folder is a link")
         if entries:
@@ -96,6 +102,15 @@ def _not_found(instrument: str) -> SlabError:
         "candles_not_found",
         f"No stored candles found for instrument '{instrument}'.",
         NOT_FOUND_HINT,
+    )
+
+
+def _in_use(instrument: str, task_ids: list[int]) -> SlabError:
+    listed = ", ".join(str(task_id) for task_id in task_ids)
+    return SlabError(
+        "candles_in_use",
+        f"Candles for instrument '{instrument}' are pinned by tasks: {listed}.",
+        IN_USE_HINT,
     )
 
 

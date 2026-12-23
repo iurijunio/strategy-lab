@@ -16,7 +16,18 @@ ROUND_KEY = "M1:long:points:stop_multiple:opposite_signal"
 
 def make_file():
     return CandleFileRef(
-        "alpha", "2026-11", 1, "candles/alpha/2026-11/v1.parquet", "sig1"
+        "alpha",
+        "2026-11",
+        1,
+        "candles/alpha/2026-11/v1.parquet",
+        "sig1",
+        1,
+        5,
+        1000,
+        5000,
+        100,
+        "America/Sao_Paulo",
+        -180,
     )
 
 
@@ -201,8 +212,11 @@ def test_foreign_keys_cascade_and_reject_orphans(tmp_path):
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
                 "INSERT INTO task_candle_files ("
-                "task_id, instrument, month, version, relative_path, signature"
-                ") VALUES (999, 'alpha', '2026-11', 1, 'path', 'sig')"
+                "task_id, instrument, month, version, relative_path, signature, "
+                "candle_format_version, candle_count, first_ts, last_ts, "
+                "price_scale, timezone, clock_offset_minutes"
+                ") VALUES (999, 'alpha', '2026-11', 1, 'path', 'sig', "
+                "1, 0, 0, 0, 1, 'UTC', 0)"
             )
         connection.execute("DELETE FROM tasks WHERE id = ?", (task.id,))
         assert connection.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0

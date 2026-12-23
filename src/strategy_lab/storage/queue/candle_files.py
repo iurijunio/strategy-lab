@@ -5,6 +5,17 @@ from strategy_lab.storage.database import open_database, write_transaction
 from strategy_lab.storage.queue.errors import require_task
 from strategy_lab.storage.queue.models import CandleFileRef
 
+COLUMNS = (
+    "instrument, month, version, relative_path, signature, "
+    "candle_format_version, candle_count, first_ts, last_ts, "
+    "price_scale, timezone, clock_offset_minutes"
+)
+INSERT_SQL = (
+    "INSERT INTO task_candle_files (task_id, "
+    + COLUMNS
+    + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
 
 def pin_candle_files(
     data_path: Path,
@@ -17,27 +28,30 @@ def pin_candle_files(
             for file in files:
                 path = file.relative_path.replace("\\", "/")
                 existing = transaction.execute(
-                    "SELECT version, relative_path, signature "
-                    "FROM task_candle_files "
+                    f"SELECT {COLUMNS} FROM task_candle_files "
                     "WHERE task_id = ? AND instrument = ? AND month = ?",
                     (task_id, file.instrument, file.month),
                 ).fetchone()
+                expected = (
+                    file.instrument,
+                    file.month,
+                    file.version,
+                    path,
+                    file.signature,
+                    file.candle_format_version,
+                    file.candle_count,
+                    file.first_ts,
+                    file.last_ts,
+                    file.price_scale,
+                    file.timezone,
+                    file.clock_offset_minutes,
+                )
                 if existing is None:
                     transaction.execute(
-                        "INSERT INTO task_candle_files ("
-                        "task_id, instrument, month, version, "
-                        "relative_path, signature"
-                        ") VALUES (?, ?, ?, ?, ?, ?)",
-                        (
-                            task_id,
-                            file.instrument,
-                            file.month,
-                            file.version,
-                            path,
-                            file.signature,
-                        ),
+                        INSERT_SQL,
+                        (task_id, *expected),
                     )
-                elif existing != (file.version, path, file.signature):
+                elif tuple(existing) != expected:
                     raise ValueError(
                         f"Candle file pin for task {task_id}, instrument"
                         f" '{file.instrument}', month '{file.month}' cannot change"
@@ -50,12 +64,37 @@ def list_task_candle_files(
 ) -> list[CandleFileRef]:
     with open_database(data_path) as connection:
         rows = connection.execute(
-            "SELECT instrument, month, version, relative_path, signature "
-            "FROM task_candle_files WHERE task_id = ? "
+            f"SELECT {COLUMNS} FROM task_candle_files WHERE task_id = ? "
             "ORDER BY instrument, month",
             (task_id,),
         ).fetchall()
     return [CandleFileRef(*row) for row in rows]
+
+
+def list_instrument_candle_files(
+    data_path: Path,
+    instrument: str,
+) -> list[CandleFileRef]:
+    with open_database(data_path) as connection:
+        rows = connection.execute(
+            f"SELECT {COLUMNS} FROM task_candle_files WHERE instrument = ? "
+            "ORDER BY instrument, month",
+            (instrument,),
+        ).fetchall()
+    return [CandleFileRef(*row) for row in rows]
+
+
+def task_ids_pinning_instrument(
+    data_path: Path,
+    instrument: str,
+) -> list[int]:
+    with open_database(data_path) as connection:
+        rows = connection.execute(
+            "SELECT DISTINCT task_id FROM task_candle_files WHERE instrument = ? "
+            "ORDER BY task_id",
+            (instrument,),
+        ).fetchall()
+    return [int(row[0]) for row in rows]
 
 
 def is_candle_file_in_use(

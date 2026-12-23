@@ -5,6 +5,7 @@ import numpy as np
 
 from strategy_lab.errors import SlabError
 from strategy_lab.storage.candles.catalog import CatalogEntry, list_entries
+from strategy_lab.storage.queue.models import CandleFileRef
 from trading_core.candles._arrays import to_micros
 from trading_core.candles.cut import before, holdout_cut
 from trading_core.candles.errors import CandleFileError
@@ -16,6 +17,7 @@ CANDLE_FORMAT_VERSION = 1
 NOT_FOUND_HINT = "Import the candles for this instrument first."
 CORRUPTED_HINT = "Delete the stored candle files and import the candles again."
 HOLDOUT_HINT = "Import older candles or use fewer holdout months."
+PinnedEntry = CatalogEntry | CandleFileRef
 
 
 def read_candles_before(
@@ -27,7 +29,7 @@ def read_candles_before(
     cut_micros = int(cut_value.astype("int64"))
     entries = _entries(data_path, instrument_name)
     months = [
-        _load_month(data_path, entry)
+        load_candle_file(data_path, entry)
         for entry in entries
         if entry.first_ts < cut_micros
     ]
@@ -41,7 +43,7 @@ def read_all_candles_without_cut(
     instrument_name: str,
 ) -> Candles:
     entries = _entries(data_path, instrument_name)
-    return concatenate([_load_month(data_path, entry) for entry in entries])
+    return concatenate([load_candle_file(data_path, entry) for entry in entries])
 
 
 def holdout_cut_for(
@@ -50,15 +52,25 @@ def holdout_cut_for(
     months: int,
 ) -> datetime:
     entries = _entries(data_path, instrument_name)
-    last_ts = max(entry.last_ts for entry in entries)
+    return holdout_cut_from_bounds(
+        min(entry.first_ts for entry in entries),
+        max(entry.last_ts for entry in entries),
+        months,
+    )
+
+
+def holdout_cut_from_bounds(
+    first_ts: int,
+    last_ts: int,
+    months: int,
+) -> datetime:
     last_day = np.datetime64(last_ts, "us").astype(datetime).date()
     try:
         cut = holdout_cut(last_day, months)
     except (ValueError, OverflowError):
         raise _holdout_error() from None
     cut_micros = int(to_micros(cut).astype("int64"))
-    earliest = min(entry.first_ts for entry in entries)
-    if earliest >= cut_micros:
+    if first_ts >= cut_micros:
         raise _holdout_error()
     return cut
 
@@ -82,7 +94,7 @@ def _entries(data_path: Path, instrument_name: str) -> list[CatalogEntry]:
     return entries
 
 
-def _load_month(data_path: Path, entry: CatalogEntry) -> Candles:
+def load_candle_file(data_path: Path, entry: PinnedEntry) -> Candles:
     if entry.candle_format_version != CANDLE_FORMAT_VERSION:
         raise _corrupted(
             entry,
@@ -108,7 +120,7 @@ def _load_month(data_path: Path, entry: CatalogEntry) -> Candles:
     return candles
 
 
-def _corrupted(entry: CatalogEntry, reason: str) -> SlabError:
+def _corrupted(entry: PinnedEntry, reason: str) -> SlabError:
     return SlabError(
         "candles_corrupted",
         f"Stored candle file '{entry.relative_path}' {reason}.",
