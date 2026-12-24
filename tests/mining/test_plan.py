@@ -149,6 +149,9 @@ def test_factory_plan_has_182_rounds_in_fixed_order(tmp_path):
         * 18
     )
     assert len(plan.removed) == 2
+    assert plan.warnings == ()
+    assert plan.last_entry_time == "18:00"
+    assert plan.forced_close_time == "18:00"
     for direction in ("long", "short"):
         entry = next(
             item
@@ -180,6 +183,7 @@ def test_plan_payload_shape(tmp_path):
         "window_start",
     ]
     assert first["options"]["stop"] == STOP_LIST
+    assert payload["warnings"] == []
     removed = payload["removed"]
     assert len(removed) == 2
     entry = removed[0]
@@ -353,9 +357,44 @@ def test_no_round_left_after_locks_refused(tmp_path):
     )
 
 
-def test_misaligned_forced_close_refused_by_plan_and_start(tmp_path):
+def test_misaligned_times_are_rounded_with_warnings_in_plan_and_start(tmp_path):
     root = defaults_root(tmp_path)
-    write_json(user_path(root, "instruments/win"), {"forced_close_time": "18:15"})
+    write_json(
+        user_path(root, "instruments/win"),
+        {"last_entry_time": "17:50", "forced_close_time": "18:10"},
+    )
+    plan = search_plan(root, "channel_breakout", "win")
+    assert plan.last_entry_time == "17:30"
+    assert plan.forced_close_time == "18:00"
+    starts = option_values(plan.rounds[0], "window_start")
+    assert len(starts) == 17
+    assert starts[-1] == "17:00"
+    payload = plan_payload(plan)
+    assert len(payload["warnings"]) == 2
+    last_warning = payload["warnings"][0]
+    close_warning = payload["warnings"][1]
+    assert last_warning["code"] and close_warning["code"]
+    assert "last_entry_time" in last_warning["message"]
+    assert "17:50" in last_warning["message"]
+    assert "17:30" in last_warning["message"]
+    assert "30" in last_warning["message"]
+    assert "forced_close_time" in close_warning["message"]
+    assert "18:10" in close_warning["message"]
+    assert "18:00" in close_warning["message"]
+    assert "30" in close_warning["message"]
+    from strategy_lab.jobs.manage.start import start_search
+
+    started = start_search(root, "channel_breakout", "win")
+    assert started["state"] == "queued"
+    assert started["warnings"] == payload["warnings"]
+
+
+def test_less_than_one_step_after_adjustment_refused_by_plan_and_start(tmp_path):
+    root = defaults_root(tmp_path)
+    write_json(
+        user_path(root, "instruments/win"),
+        {"last_entry_time": "09:20", "forced_close_time": "09:20"},
+    )
     error = expect_error(
         search_plan,
         root,
@@ -363,7 +402,7 @@ def test_misaligned_forced_close_refused_by_plan_and_start(tmp_path):
         "win",
         code="config_invalid_value",
         file="configs/instruments/win.json",
-        field="forced_close_time",
+        field="last_entry_time",
     )
     assert "time_step_minutes" in error.hint
     with pytest.raises(SlabError) as info:
@@ -373,9 +412,23 @@ def test_misaligned_forced_close_refused_by_plan_and_start(tmp_path):
     assert (info.value.code, info.value.file, info.value.field) == (
         "config_invalid_value",
         "configs/instruments/win.json",
-        "forced_close_time",
+        "last_entry_time",
     )
     assert not (root / "data" / "slab.db").exists()
+
+
+def test_forced_close_before_last_entry_as_configured_refused(tmp_path):
+    root = defaults_root(tmp_path)
+    write_json(user_path(root, "instruments/win"), {"forced_close_time": "17:59"})
+    expect_error(
+        search_plan,
+        root,
+        "channel_breakout",
+        "win",
+        code="config_invalid_value",
+        file="configs/instruments/win.json",
+        field="forced_close_time",
+    )
 
 
 def test_min_weekdays_above_trading_days_refused_by_plan(tmp_path):

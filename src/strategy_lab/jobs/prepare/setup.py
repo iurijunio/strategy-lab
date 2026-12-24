@@ -12,6 +12,7 @@ from strategy_lab.jobs.prepare.configuration import (
     job_plan,
 )
 from strategy_lab.jobs.prepare.import_guard import ImportWarning, import_if_due
+from strategy_lab.mining.planning.windows import WindowWarning
 from strategy_lab.platform.file_lock import LockWait
 from strategy_lab.storage.candles.pins import pin_task_candles
 from strategy_lab.storage.queue.candle_files import list_task_candle_files
@@ -26,7 +27,15 @@ from trading_core.engine.function_check import check_signal
 class TaskSetup:
     task: Task
     job: JobPlan
-    warnings: tuple[ImportWarning, ...]
+    warnings: tuple[ImportWarning | WindowWarning, ...]
+
+
+def _time_warnings(job: JobPlan, on_warning) -> tuple[WindowWarning, ...]:
+    warnings = job.plan.warnings
+    if on_warning is not None:
+        for warning in warnings:
+            on_warning(warning)
+    return warnings
 
 
 def prepare_task(
@@ -52,7 +61,11 @@ def prepare_task(
         )
     if task.configuration is not None:
         job = job_plan(task.configuration, task.strategy, task.instrument)
-        return TaskSetup(task=task, job=job, warnings=())
+        return TaskSetup(
+            task=task,
+            job=job,
+            warnings=_time_warnings(job, on_warning),
+        )
     check = checkpoint if checkpoint is not None else _no_checkpoint
     wait = (
         LockWait(checkpoint=wait_checkpoint)
@@ -112,7 +125,12 @@ def prepare_task(
     if saved is None:
         raise task_not_found(task.id)
     saved_job = job_plan(saved.configuration, saved.strategy, saved.instrument)
-    return TaskSetup(task=saved, job=saved_job, warnings=warnings)
+    time_warnings = _time_warnings(saved_job, on_warning)
+    return TaskSetup(
+        task=saved,
+        job=saved_job,
+        warnings=warnings + time_warnings,
+    )
 
 
 def _no_checkpoint():

@@ -70,7 +70,7 @@ A range has `from`, `to` and `step`. The step is a positive percentage text such
 | `stop_percent` | 0.08 to 1.0, step 25% | range of stop size as a percentage of price; values above zero |
 | `target_types` | `stop_multiple` | list of known target types, without repeats |
 | `target_multiple` | 0.5 to 6.0, step 0.5 | range of target size as a multiple of the stop; values above zero |
-| `time_step_minutes` | 30 | integer, 1 or more: spacing between tested entry times, in minutes |
+| `time_step_minutes` | 30 | integer, 1 or more: spacing between tested entry times, in minutes; `last_entry_time` and `forced_close_time` are rounded down to this step from `first_entry_time` |
 | `min_weekdays` | 2 | integer from 1 to 7: smallest weekday group tested, in days; must not exceed the instrument `trading_days` count |
 | `max_tests_per_round` | 100000 | integer, 1 or more: maximum distinct tests in one round |
 | `max_tests_without_new` | 50000 | integer, 0 or more: consecutive tests without a new find that end the round; 0 disables it |
@@ -96,8 +96,8 @@ Sheet of an asset. The name uses lowercase letters, digits and `_`. `configs/ins
 - The six automatic search fields are optional as a group: a sheet without them still imports candles. Giving some of them without the others is refused, naming the missing field.
 - `timeframes` are written as `M` followed by minutes from 1 to 1440, without repeats.
 - `trading_days` accepts `mon`, `tue`, `wed`, `thu`, `fri`, `sat` and `sun`, without repeats.
-- Times use `HH:MM`. `last_entry_time` is later than `first_entry_time`; `forced_close_time` is not earlier than `last_entry_time`. Both `last_entry_time` and `forced_close_time` must be `first_entry_time` plus a multiple of `time_step_minutes`, with at least one step before `last_entry_time`. `trading_days` needs at least `min_weekdays` days.
-- A misaligned `last_entry_time` or `forced_close_time` is refused by `slab search plan` and `slab search start`, not when the value is saved.
+- Times use `HH:MM`. `last_entry_time` is later than `first_entry_time`; `forced_close_time` is not earlier than `last_entry_time`. `last_entry_time` and `forced_close_time` are rounded down to the last `first_entry_time` plus a multiple of `time_step_minutes` that fits, with a warning naming the field, the configured time, the effective time and the step. After rounding, `last_entry_time` must be at least one step after `first_entry_time`. `trading_days` needs at least `min_weekdays` days.
+- A misaligned `last_entry_time` or `forced_close_time` is adjusted by `slab search plan`, `slab search start` and `slab worker`, not when the value is saved. The saved configuration copy keeps the configured times, and the effective times are recomputed from it.
 - `stop_points` holds a `default` range and optional ranges per timeframe. Ranges take `from`, `to` and `step`, without `test_zero`. Values must be at least one tick. Fractional values are accepted when they are a multiple of `tick_size`.
 
 | Field | Factory | Accepts |
@@ -117,8 +117,8 @@ Sheet of an asset. The name uses lowercase letters, digits and `_`. `configs/ins
 | `timeframes` | `M1`, `M2`, `M3`, `M5`, `M7`, `M9`, `M10`, `M11`, `M13`, `M15`, `M17`, `M20`, `M30` | non-empty list of unique timeframes, `M` plus minutes from 1 to 1440 |
 | `trading_days` | `mon` to `fri` | non-empty list of unique weekdays from `mon` to `sun` |
 | `first_entry_time` | `09:00` | time in `HH:MM`: earliest entry window start |
-| `last_entry_time` | `18:00` | time in `HH:MM`, later than `first_entry_time`: latest entry window end |
-| `forced_close_time` | `18:00` | time in `HH:MM`, not earlier than `last_entry_time`: latest forced close |
+| `last_entry_time` | `18:00` | time in `HH:MM`, later than `first_entry_time`: latest entry window end; rounded down to the step |
+| `forced_close_time` | `18:00` | time in `HH:MM`, not earlier than `last_entry_time`: latest forced close; rounded down to the step |
 | `stop_points` | 100 to 1400, step 25% | object with a `default` range and optional ranges per timeframe; `from`, `to` and a fixed step must be multiples of `tick_size` |
 
 Add an instrument by hand by creating its user sheet with every required field, for example `configs/instruments/alpha.json`:

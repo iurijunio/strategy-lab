@@ -179,8 +179,8 @@ def _run_rounds(
             find_count=line.find_count,
         )
     weekdays = weekdays_from_sheet(job.sheet)
-    last_entry = minutes_value(job.sheet.last_entry_time)
-    forced_close = minutes_value(job.sheet.forced_close_time)
+    last_entry = minutes_value(job.plan.last_entry_time)
+    forced_close = minutes_value(job.plan.forced_close_time)
     main_parameters = tuple(job.strategy_config.main_parameters or ())
     cache = SignalCache.from_megabytes(context.signal_cache_mb)
     folder = context.data_path / task.result_folder

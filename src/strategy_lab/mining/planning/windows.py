@@ -1,5 +1,21 @@
+from dataclasses import dataclass
+
 from strategy_lab.errors import SlabError
 from strategy_lab.mining.planning.time_value import minutes_value
+
+
+@dataclass(frozen=True, slots=True)
+class WindowWarning:
+    code: str
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class FittedWindow:
+    last_entry_time: str
+    forced_close_time: str
+    window_starts: tuple[str, ...]
+    warnings: tuple[WindowWarning, ...]
 
 
 def _format_time(minutes: int) -> str:
@@ -22,70 +38,68 @@ def _window_error(
     )
 
 
-def window_starts(
-    first_entry_time: str,
-    last_entry_time: str,
-    step_minutes: int,
-    *,
-    file: str | None = None,
-    field: str | None = None,
-) -> list[str]:
-    first = minutes_value(first_entry_time)
-    last = minutes_value(last_entry_time)
-    step = int(step_minutes)
-    label = field if field is not None else "last_entry_time"
-    if last - first < step:
-        location = f" in '{file}'" if file is not None else ""
-        raise _window_error(
-            f"Invalid value for field '{label}'{location}: no window start fits "
-            "at least one step before last_entry_time.",
-            "Set last_entry_time at least one time step after first_entry_time "
-            "or reduce time_step_minutes in the search configuration.",
-            file,
-            label,
-        )
-    if (last - first) % step != 0:
-        location = f" in '{file}'" if file is not None else ""
-        raise _window_error(
-            f"Invalid value for field '{label}'{location}: must align with "
-            "first_entry_time and time_step_minutes.",
-            "Set last_entry_time to first_entry_time plus a multiple of "
-            "time_step_minutes.",
-            file,
-            label,
-        )
-    return [_format_time(minute) for minute in range(first, last, step)]
+def _rounded(first: int, value: int, step: int) -> int:
+    return first + (value - first) // step * step
 
 
-def check_forced_close(
+def _adjustment(
+    field: str,
+    configured: int,
+    effective: int,
+    step: int,
+) -> WindowWarning:
+    message = (
+        f"{field} {_format_time(configured)} is not aligned with "
+        f"time_step_minutes {step}; rounded down to {_format_time(effective)}."
+    )
+    return WindowWarning("window_time_adjusted", message)
+
+
+def fit_window(
     first_entry_time: str,
     last_entry_time: str,
     forced_close_time: str,
     step_minutes: int,
     *,
-    file: str | None = None,
-    field: str = "forced_close_time",
-) -> None:
+    last_file: str | None = None,
+    close_file: str | None = None,
+) -> FittedWindow:
     first = minutes_value(first_entry_time)
     last = minutes_value(last_entry_time)
     close = minutes_value(forced_close_time)
     step = int(step_minutes)
-    label = field
-    location = f" in '{file}'" if file is not None else ""
+    effective_last = _rounded(first, last, step)
+    if effective_last - first < step:
+        location = f" in '{last_file}'" if last_file is not None else ""
+        raise _window_error(
+            f"Invalid value for field 'last_entry_time'{location}: no window "
+            "start fits at least one step before last_entry_time.",
+            "Set last_entry_time at least one time step after first_entry_time "
+            "or reduce time_step_minutes in the search configuration.",
+            last_file,
+            "last_entry_time",
+        )
     if close < last:
+        location = f" in '{close_file}'" if close_file is not None else ""
         raise _window_error(
-            f"Invalid value for field '{label}'{location}: must not be earlier "
-            "than last_entry_time.",
+            f"Invalid value for field 'forced_close_time'{location}: must not "
+            "be earlier than last_entry_time.",
             "Set forced_close_time to last_entry_time or later.",
-            file,
-            label,
+            close_file,
+            "forced_close_time",
         )
-    if (close - first) % step != 0:
-        raise _window_error(
-            f"Invalid value for field '{label}'{location}: must align with "
-            "first_entry_time and time_step_minutes.",
-            "Set forced_close_time to first_entry_time plus a multiple of "
-            "time_step_minutes.",
-            file,
-            label,
-        )
+    effective_close = _rounded(first, close, step)
+    starts = tuple(
+        _format_time(minute) for minute in range(first, effective_last, step)
+    )
+    warnings = []
+    if effective_last != last:
+        warnings.append(_adjustment("last_entry_time", last, effective_last, step))
+    if effective_close != close:
+        warnings.append(_adjustment("forced_close_time", close, effective_close, step))
+    return FittedWindow(
+        last_entry_time=_format_time(effective_last),
+        forced_close_time=_format_time(effective_close),
+        window_starts=starts,
+        warnings=tuple(warnings),
+    )

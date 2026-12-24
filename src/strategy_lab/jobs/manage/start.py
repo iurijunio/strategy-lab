@@ -23,6 +23,10 @@ def start_search(root: Path, strategy: str, instrument: str) -> dict[str, Any]:
         "instrument": task.instrument,
         "state": task.state,
         "total_rounds": task.total_rounds,
+        "warnings": [
+            {"code": warning.code, "message": warning.message}
+            for warning in plan.warnings
+        ],
         "run": "slab worker",
         "message": "Task queued; run 'slab worker' to execute it.",
     }

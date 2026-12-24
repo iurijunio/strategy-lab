@@ -12,7 +12,7 @@ from strategy_lab.mining.planning.rounds import (
     build_rounds,
 )
 from strategy_lab.mining.planning.values import FLOAT_UNIT, range_values
-from strategy_lab.mining.planning.windows import check_forced_close, window_starts
+from strategy_lab.mining.planning.windows import WindowWarning, fit_window
 
 FileLabel = Callable[[str, str], str]
 
@@ -23,6 +23,9 @@ class SearchPlan:
     instrument: str
     rounds: tuple[Round, ...]
     removed: tuple[RemovedCombination, ...]
+    last_entry_time: str
+    forced_close_time: str
+    warnings: tuple[WindowWarning, ...]
 
     @property
     def total_rounds(self) -> int:
@@ -155,23 +158,15 @@ def build_search_plan(
         strategy_config_name,
         file_label,
     )
-    starts = tuple(
-        window_starts(
-            sheet.first_entry_time,
-            sheet.last_entry_time,
-            search_model.time_step_minutes,
-            file=file_label("instrument", "last_entry_time"),
-            field="last_entry_time",
-        )
-    )
-    check_forced_close(
+    fitted = fit_window(
         sheet.first_entry_time,
         sheet.last_entry_time,
         sheet.forced_close_time,
         search_model.time_step_minutes,
-        file=file_label("instrument", "forced_close_time"),
-        field="forced_close_time",
+        last_file=file_label("instrument", "last_entry_time"),
+        close_file=file_label("instrument", "forced_close_time"),
     )
+    starts = fitted.window_starts
     strategy_file = file_label("strategy", "instruments")
     param_cache: dict[str, tuple[Any, ...]] = {}
     stop_cache: dict[tuple[str, str], tuple[int | float, ...]] = {}
@@ -276,4 +271,7 @@ def build_search_plan(
         instrument=instrument_name,
         rounds=rounds,
         removed=removed,
+        last_entry_time=fitted.last_entry_time,
+        forced_close_time=fitted.forced_close_time,
+        warnings=fitted.warnings,
     )

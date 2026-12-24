@@ -152,3 +152,26 @@ def test_search_plan_config_error_has_file_and_field(tmp_path, run):
     assert payload["file"] == "configs/defaults/instruments/beta.json"
     assert payload["field"] == "timeframes"
     assert payload["message"] and payload["hint"]
+
+
+def test_search_plan_and_start_share_rounded_time_warnings(tmp_path, run):
+    root = project_copy(tmp_path)
+    write_json(
+        root / "configs" / "instruments" / "win.json",
+        {"last_entry_time": "17:50", "forced_close_time": "18:10"},
+    )
+    code, out, err = run(["search", "plan", "channel_breakout", "win"], root)
+    assert (code, err) == (0, "")
+    payload = json.loads(out)
+    assert len(payload["warnings"]) == 2
+    assert "last_entry_time" in payload["warnings"][0]["message"]
+    assert "17:50" in payload["warnings"][0]["message"]
+    assert "17:30" in payload["warnings"][0]["message"]
+    assert "30" in payload["warnings"][0]["message"]
+    assert "forced_close_time" in payload["warnings"][1]["message"]
+    assert "18:10" in payload["warnings"][1]["message"]
+    assert "18:00" in payload["warnings"][1]["message"]
+    code, out, err = run(["search", "start", "channel_breakout", "win"], root)
+    assert (code, err) == (0, "")
+    started = json.loads(out)
+    assert started["warnings"] == payload["warnings"]

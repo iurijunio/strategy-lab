@@ -70,4 +70,8 @@ def plan_payload(plan: SearchPlan) -> dict[str, Any]:
             }
             for item in plan.removed
         ],
+        "warnings": [
+            {"code": warning.code, "message": warning.message}
+            for warning in plan.warnings
+        ],
     }
