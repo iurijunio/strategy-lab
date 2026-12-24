@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from strategy_lab.jobs.prepare.import_guard import write_import_day
+from strategy_lab.mining.files.result_folder import result_folder_path
 from strategy_lab.storage.candles.catalog import CatalogEntry, replace_months
 from strategy_lab.storage.candles.reader import CANDLE_FORMAT_VERSION
 from strategy_lab.storage.queue.tasks import create_task
@@ -263,6 +264,12 @@ def make_task(
         total_rounds=total_rounds,
         result_folder=result_folder,
     )
+
+
+def result_folder(project, task_id):
+    sheet = instrument_model(project.sheet)
+    day = local_day(datetime.now(timezone.utc), sheet).isoformat()
+    return result_folder_path(INSTRUMENT, STRATEGY_NAME, task_id, day)
 
 
 def tree_hashes(folder: Path) -> dict[str, str]:

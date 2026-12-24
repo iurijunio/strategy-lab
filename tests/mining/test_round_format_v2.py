@@ -354,7 +354,7 @@ def test_real_limits_are_accepted_and_round_trip(tmp_path):
         stop_type="points",
         target_type="stop_multiple",
         exit_mode="no_signal_exit",
-        key="limits",
+        key="M1:long:points:stop_multiple:no_signal_exit",
         genes=genes,
         combinations=10000,
     )
@@ -392,7 +392,7 @@ def test_round_with_float_genes_and_sparse_weekdays_round_trips(tmp_path):
         stop_type="percent",
         target_type="stop_multiple",
         exit_mode="no_signal_exit",
-        key="percent float",
+        key="M1:long:percent:stop_multiple:no_signal_exit",
         genes=(
             Gene("amount", (0.1, 0.25)),
             Gene("stop", (0.08, 0.1)),

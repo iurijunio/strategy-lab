@@ -93,14 +93,15 @@ def test_remove_interrupted_round_leftovers(tmp_path):
         remove_interrupted_round_leftovers,
     )
 
+    result_folder = "searches/alpha/strategy/0001_2026-12-24"
     task = create_task(
         tmp_path,
         "search",
         "strategy",
         "alpha",
-        result_folder="tasks/1",
+        result_folder=result_folder,
     )
-    folder = tmp_path / "tasks" / "1"
+    folder = tmp_path / result_folder / "M1"
     folder.mkdir(parents=True)
     temp = folder / ".tmp-round-abc-part.parquet"
     temp.write_bytes(b"x")
@@ -110,7 +111,7 @@ def test_remove_interrupted_round_leftovers(tmp_path):
     assert [Path(item) for item in removed] == [temp]
     assert not temp.exists()
     assert final.read_bytes() == b"y"
-    assert get_task(tmp_path, task.id).result_folder == "tasks/1"
+    assert get_task(tmp_path, task.id).result_folder == result_folder
 
 
 def test_resume_moves_failed_and_paused_to_queued(tmp_path):

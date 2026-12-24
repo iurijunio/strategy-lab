@@ -58,8 +58,8 @@ def expect_error(func, *args, code, file, field):
     return error
 
 
-def test_factory_strategy_loads_typed_ranges():
-    loaded = load_config(project_root(), NAME)
+def test_factory_strategy_loads_typed_ranges(factory_root):
+    loaded = load_config(factory_root, NAME)
     model = loaded.model
     assert model.exit_modes == ["opposite_signal", "no_signal_exit", "reverse"]
     assert model.main_parameters is None

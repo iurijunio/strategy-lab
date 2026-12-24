@@ -1,4 +1,4 @@
-from job_support import make_project, make_task, tree_hashes
+from job_support import make_project, make_task, result_folder, tree_hashes
 
 from strategy_lab.jobs.prepare.setup import prepare_task
 from strategy_lab.jobs.state.resume import resume_task
@@ -79,8 +79,10 @@ def test_misaligned_round_equals_hand_aligned_round(tmp_path):
     assert aligned_answer["tasks"][0]["state"] == "done"
     assert len(misaligned_answer["warnings"]) == 2
     assert aligned_answer["warnings"] == []
-    misaligned_folder = misaligned.data_path / f"tasks/{misaligned_task.id}"
-    aligned_folder = aligned.data_path / f"tasks/{aligned_task.id}"
+    misaligned_folder = misaligned.data_path / result_folder(
+        misaligned, misaligned_task.id
+    )
+    aligned_folder = aligned.data_path / result_folder(aligned, aligned_task.id)
     assert tree_hashes(misaligned_folder)
     assert tree_hashes(misaligned_folder) == tree_hashes(aligned_folder)
 

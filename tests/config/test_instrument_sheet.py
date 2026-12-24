@@ -72,8 +72,8 @@ def expect_error(func, *args, code, file, field):
     return error
 
 
-def test_factory_win_sheet_has_search_values():
-    loaded = load_config(project_root(), "instruments/win")
+def test_factory_win_sheet_has_search_values(factory_root):
+    loaded = load_config(factory_root, "instruments/win")
     assert isinstance(loaded.model, InstrumentSheet)
     model = loaded.model
     assert model.timeframes == [

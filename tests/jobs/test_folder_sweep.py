@@ -1,11 +1,10 @@
-import os
 import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from job_support import make_project, make_task
+from job_support import make_project, make_task, result_folder
 
 from strategy_lab.errors import SlabError
 from strategy_lab.jobs.manage.remove import delete_job
@@ -32,16 +31,31 @@ class Quiet:
         pass
 
 
-def make_folder(project, name="1"):
-    folder = project.data_path / "tasks" / name
+def canonical(task_id, day="2026-12-24"):
+    return f"searches/alpha/channel_breakout/{task_id:04d}_{day}"
+
+
+def make_folder(project, task_id=1, relative=None):
+    relative = canonical(task_id) if relative is None else relative
+    folder = project.data_path / relative
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "keep.parquet").write_text("keep", encoding="utf-8")
     return folder
 
 
+def insert_pending(project, task_id, relative):
+    with open_database(project.data_path) as connection:
+        with write_transaction(connection) as transaction:
+            transaction.execute(
+                "INSERT OR REPLACE INTO pending_task_folders "
+                "(task_id, result_folder) VALUES (?, ?)",
+                (task_id, relative),
+            )
+
+
 def test_missing_empty_and_new_database_keep_folders(tmp_path):
     missing = make_project(tmp_path, candles=False, marker=False, name="missing")
-    folder = make_folder(missing)
+    folder = make_folder(missing, 1, canonical(1))
     assert not (missing.data_path / "slab.db").exists()
     with pytest.raises(SlabError) as info:
         delete_job(missing.root, 999)
@@ -53,7 +67,7 @@ def test_missing_empty_and_new_database_keep_folders(tmp_path):
 
     empty = make_project(tmp_path, candles=False, marker=False, name="empty")
     (empty.data_path / "slab.db").write_bytes(b"")
-    empty_folder = make_folder(empty)
+    empty_folder = make_folder(empty, 1, canonical(1))
     with pytest.raises(SlabError) as info:
         delete_job(empty.root, 999)
     assert info.value.code == "task_not_found"
@@ -64,7 +78,7 @@ def test_missing_empty_and_new_database_keep_folders(tmp_path):
     recreated = make_project(tmp_path, candles=False, marker=False, name="recreated")
     with open_database(recreated.data_path):
         pass
-    recreated_folder = make_folder(recreated)
+    recreated_folder = make_folder(recreated, 1, canonical(1))
     run_worker(recreated.root, stream=Quiet(), signature="sig")
     assert recreated_folder.exists()
     with pytest.raises(SlabError) as info:
@@ -75,7 +89,7 @@ def test_missing_empty_and_new_database_keep_folders(tmp_path):
 
 def test_corrupt_database_keeps_folders(tmp_path):
     project = make_project(tmp_path, candles=False, marker=False, name="corrupt")
-    folder = make_folder(project)
+    folder = make_folder(project, 1, canonical(1))
     (project.data_path / "slab.db").write_bytes(b"not a sqlite database" * 100)
     with pytest.raises(SlabError) as info:
         delete_job(project.root, 999)
@@ -89,32 +103,30 @@ def test_corrupt_database_keeps_folders(tmp_path):
 
 def test_plain_file_and_unicode_numeric_folders_are_kept(tmp_path):
     project = make_project(tmp_path, candles=False, marker=False, name="plain")
-    tasks_dir = project.data_path / "tasks"
-    tasks_dir.mkdir(parents=True)
-    for name in ("123", "²", "٢"):
-        if name == "123":
-            (tasks_dir / name).write_text("not a folder", encoding="utf-8")
-        else:
-            folder = tasks_dir / name
-            folder.mkdir()
-            (folder / "keep.txt").write_text("keep", encoding="utf-8")
+    parent = project.data_path / "searches" / "alpha" / "channel_breakout"
+    parent.mkdir(parents=True)
+    (parent / "0001_2026-12-24").write_text("not a folder", encoding="utf-8")
+    for name in ("Ù Ù Ù Ù¡_2026-12-24", "0001_Ù¢Ù Ù¢Ù¦-Ù¡Ù¢-Ù¢Ù¤"):
+        folder = parent / name
+        folder.mkdir()
+        (folder / "keep.txt").write_text("keep", encoding="utf-8")
     run_worker(project.root, stream=Quiet(), signature="sig")
-    for name in ("123", "²", "٢"):
-        assert (tasks_dir / name).exists()
-    assert (tasks_dir / "²" / "keep.txt").read_text(encoding="utf-8") == "keep"
-    assert (tasks_dir / "٢" / "keep.txt").read_text(encoding="utf-8") == "keep"
+    for name in ("0001_2026-12-24", "Ù Ù Ù Ù¡_2026-12-24", "0001_Ù¢Ù Ù¢Ù¦-Ù¡Ù¢-Ù¢Ù¤"):
+        assert (parent / name).exists()
+    assert (parent / "Ù Ù Ù Ù¡_2026-12-24" / "keep.txt").read_text(
+        encoding="utf-8"
+    ) == "keep"
     with pytest.raises(SlabError) as info:
         delete_job(project.root, 999)
     assert info.value.code == "task_not_found"
-    for name in ("²", "٢"):
-        assert (tasks_dir / name / "keep.txt").exists()
 
     other = make_project(tmp_path, candles=False, marker=False, name="plain_task")
     task = make_task(other)
-    target = other.data_path / f"tasks/{task.id}"
+    relative = canonical(task.id)
+    target = other.data_path / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("plain", encoding="utf-8")
-    update_task(other.data_path, task.id, result_folder=f"tasks/{task.id}")
+    update_task(other.data_path, task.id, result_folder=relative)
     answer = delete_job(other.root, task.id)
     assert answer["deleted"] is True
     assert answer["folder_removed"] is False
@@ -127,14 +139,10 @@ def test_only_pending_folders_are_swept_at_worker_start(tmp_path):
     project = make_project(tmp_path, candles=False, marker=False, name="pending")
     pending_id = 41
     kept_id = 42
-    pending = make_folder(project, str(pending_id))
-    kept = make_folder(project, str(kept_id))
-    with open_database(project.data_path) as connection:
-        with write_transaction(connection) as transaction:
-            transaction.execute(
-                "INSERT INTO pending_task_folders (task_id) VALUES (?)",
-                (pending_id,),
-            )
+    relative = canonical(pending_id)
+    pending = make_folder(project, pending_id, relative)
+    kept = make_folder(project, kept_id, canonical(kept_id))
+    insert_pending(project, pending_id, relative)
     removed = remove_pending_task_folders(project.data_path)
     assert removed == (pending,)
     assert not pending.exists()
@@ -142,14 +150,9 @@ def test_only_pending_folders_are_swept_at_worker_start(tmp_path):
     assert pending_folder_task_ids(project.data_path) == []
 
     other = make_project(tmp_path, candles=False, marker=False, name="worker_pending")
-    worker_pending = make_folder(other, str(pending_id))
-    worker_kept = make_folder(other, str(kept_id))
-    with open_database(other.data_path) as connection:
-        with write_transaction(connection) as transaction:
-            transaction.execute(
-                "INSERT INTO pending_task_folders (task_id) VALUES (?)",
-                (pending_id,),
-            )
+    worker_pending = make_folder(other, pending_id, relative)
+    worker_kept = make_folder(other, kept_id, canonical(kept_id))
+    insert_pending(other, pending_id, relative)
     answer = run_worker(other.root, stream=Quiet(), signature="sig")
     assert answer["tasks"] == []
     assert not worker_pending.exists()
@@ -159,8 +162,9 @@ def test_only_pending_folders_are_swept_at_worker_start(tmp_path):
 def test_killed_process_between_row_delete_and_folder_remove_is_swept_later(tmp_path):
     project = make_project(tmp_path, candles=False, marker=False, name="killed")
     task = make_task(project)
-    folder = make_folder(project, str(task.id))
-    update_task(project.data_path, task.id, result_folder=f"tasks/{task.id}")
+    relative = canonical(task.id)
+    folder = make_folder(project, task.id, relative)
+    update_task(project.data_path, task.id, result_folder=relative)
     script = tmp_path / "delete_row_then_die.py"
     script.write_text(
         "import os, sys\n"
@@ -190,8 +194,9 @@ def test_locked_delete_folder_is_swept_later(tmp_path, monkeypatch):
 
     project = make_project(tmp_path, candles=False, marker=False, name="locked")
     task = make_task(project)
-    folder = make_folder(project, str(task.id))
-    update_task(project.data_path, task.id, result_folder=f"tasks/{task.id}")
+    relative = canonical(task.id)
+    folder = make_folder(project, task.id, relative)
+    update_task(project.data_path, task.id, result_folder=relative)
     original = folders.remove_path
 
     def fail(path):
@@ -228,49 +233,54 @@ def test_schema_validation_includes_pending_folder_table(tmp_path):
 
 
 def test_delete_never_started_task_keeps_old_folder(tmp_path):
-    project = make_project(tmp_path, candles=False, marker=False, name='never_started')
-    folder = make_folder(project)
-    task = create_task(project.data_path, 'search', 'channel_breakout', 'alpha')
+    project = make_project(tmp_path, candles=False, marker=False, name="never_started")
+    folder = project.data_path / "tasks" / "1"
+    folder.mkdir(parents=True)
+    (folder / "keep.parquet").write_text("keep", encoding="utf-8")
+    task = create_task(project.data_path, "search", "channel_breakout", "alpha")
     assert task.id == 1 and task.result_folder is None
     answer = delete_job(project.root, task.id)
-    assert answer['deleted'] is True
+    assert answer["deleted"] is True
     assert get_task(project.data_path, task.id) is None
     assert folder.exists()
-    assert (folder / 'keep.parquet').exists()
+    assert (folder / "keep.parquet").exists()
     assert pending_folder_task_ids(project.data_path) == []
 
 
 def test_delete_task_with_result_folder_but_missing_folder_clears_record(tmp_path):
-    project = make_project(tmp_path, candles=False, marker=False, name='missing_folder')
+    project = make_project(tmp_path, candles=False, marker=False, name="missing_folder")
     task = make_task(project)
-    update_task(project.data_path, task.id, result_folder=f'tasks/{task.id}')
-    assert not (project.data_path / f'tasks/{task.id}').exists()
+    relative = canonical(task.id)
+    update_task(project.data_path, task.id, result_folder=relative)
+    assert not (project.data_path / relative).exists()
     answer = delete_job(project.root, task.id)
-    assert answer['deleted'] is True
-    assert answer['folder_removed'] is True
+    assert answer["deleted"] is True
+    assert answer["folder_removed"] is True
     assert pending_folder_task_ids(project.data_path) == []
 
 
 def test_prepare_sets_result_folder_before_creating_folder(tmp_path, monkeypatch):
     from strategy_lab.jobs.prepare.setup import prepare_task
 
-    project = make_project(tmp_path, name='order')
+    project = make_project(tmp_path, name="order")
     task = make_task(project)
-    target = project.data_path / f'tasks/{task.id}'
+    target = project.data_path / result_folder(project, task.id)
     original_mkdir = Path.mkdir
 
     def fail_mkdir(self, *args, **kwargs):
         if self == target:
-            raise OSError('crash after recording result_folder')
+            raise OSError("crash after recording result_folder")
         return original_mkdir(self, *args, **kwargs)
 
-    monkeypatch.setattr(Path, 'mkdir', fail_mkdir)
+    monkeypatch.setattr(Path, "mkdir", fail_mkdir)
     with pytest.raises(OSError):
-        prepare_task(project.root, project.data_path, task.id, 'sig')
-    assert get_task(project.data_path, task.id).result_folder == f'tasks/{task.id}'
+        prepare_task(project.root, project.data_path, task.id, "sig")
+    assert get_task(project.data_path, task.id).result_folder == result_folder(
+        project, task.id
+    )
     assert not target.exists()
-    monkeypatch.setattr(Path, 'mkdir', original_mkdir)
+    monkeypatch.setattr(Path, "mkdir", original_mkdir)
     answer = delete_job(project.root, task.id)
-    assert answer['deleted'] is True
-    assert answer['folder_removed'] is True
+    assert answer["deleted"] is True
+    assert answer["folder_removed"] is True
     assert pending_folder_task_ids(project.data_path) == []

@@ -27,8 +27,8 @@ def make_root(tmp_path, user=None) -> Path:
     return root
 
 
-def test_device_new_factory_values():
-    loaded = load_config(project_root(), "device")
+def test_device_new_factory_values(factory_root):
+    loaded = load_config(factory_root, "device")
     assert loaded.model.cores == 1
     assert loaded.model.signal_cache_mb == 128
     assert loaded.fields["cores"].origin == "factory"

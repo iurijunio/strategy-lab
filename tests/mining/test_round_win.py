@@ -1,4 +1,5 @@
 from datetime import date
+import shutil
 
 import numpy as np
 import pytest
@@ -28,13 +29,15 @@ def minutes(text):
 
 
 @pytest.fixture(scope="session")
-def win_data():
-    sheet = load_config(ROOT, "instruments/win").model
+def win_data(tmp_path_factory):
+    config_root = tmp_path_factory.mktemp("win_config")
+    shutil.copytree(ROOT / "configs" / "defaults", config_root / "configs" / "defaults")
+    sheet = load_config(config_root, "instruments/win").model
     instrument = Instrument(
         **{name: getattr(sheet, name) for name in Instrument.model_fields}
     )
-    search = load_config(ROOT, "search").model
-    plan = search_plan(ROOT, "channel_breakout", "win")
+    search = load_config(config_root, "search").model
+    plan = search_plan(config_root, "channel_breakout", "win")
     round_item = next(item for item in plan.rounds if item.key == ROUND_KEY)
     paths = sorted(SOURCE.glob("year=*/*.parquet"))
     candles = read_source(paths, instrument, end=date(2026, 6, 18))

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from job_support import make_project, make_task
+from job_support import make_project, make_task, result_folder
 
 from strategy_lab.errors import SlabError
 from strategy_lab.jobs.prepare.import_guard import ImportWarning
@@ -36,7 +36,7 @@ def test_first_start_saves_snapshot_plan_signature_and_folder(tmp_path):
     assert stored.configuration["instrument"]["tick_size"] == 1
     assert stored.total_rounds == len(result.job.plan.rounds)
     assert stored.total_rounds == 1
-    assert stored.result_folder == f"tasks/{task.id}"
+    assert stored.result_folder == result_folder(project, task.id)
     assert (project.data_path / stored.result_folder).is_dir()
     assert stored.candle_signature and stored.holdout_cut
     assert result.warnings == ()

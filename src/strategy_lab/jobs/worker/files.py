@@ -1,22 +1,31 @@
-import os
 from pathlib import Path
+
+from strategy_lab.platform.links import is_link
 
 
 def directory_size(path: Path) -> int:
     root = Path(path)
-    if not root.is_dir():
-        return 0
-    total = 0
     try:
-        for folder, _, names in os.walk(root, followlinks=False):
-            for name in names:
-                item = Path(folder) / name
+        if not root.is_dir() or is_link(root):
+            return 0
+        total = 0
+        pending = [root]
+        while pending:
+            folder = pending.pop()
+            try:
+                entries = list(folder.iterdir())
+            except OSError:
+                continue
+            for item in entries:
                 try:
-                    if item.is_symlink():
+                    if is_link(item):
                         continue
-                    total += item.stat().st_size
+                    if item.is_dir():
+                        pending.append(item)
+                    elif item.is_file():
+                        total += item.stat().st_size
                 except OSError:
                     continue
-    except OSError:
         return total
-    return total
+    except OSError:
+        return 0

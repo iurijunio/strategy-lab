@@ -6,6 +6,7 @@ from job_support import (
     instrument_model,
     make_project,
     make_task,
+    result_folder,
     tree_hashes,
 )
 from source_support import source_path, write_source
@@ -95,9 +96,9 @@ def test_import_during_search_does_not_change_result(tmp_path, monkeypatch):
     assert len(first_rounds) == len(second_rounds) == 1
     assert first_rounds[0].round_key == second_rounds[0].round_key
     assert normalized(first_rounds[0].summary) == normalized(second_rounds[0].summary)
-    assert tree_hashes(project.data_path / f"tasks/{first.id}") == tree_hashes(
-        project.data_path / f"tasks/{second.id}"
-    )
+    assert tree_hashes(
+        project.data_path / result_folder(project, first.id)
+    ) == tree_hashes(project.data_path / result_folder(project, second.id))
 
 
 def test_progress_database_writes_are_throttled_for_fast_batches(tmp_path, monkeypatch):

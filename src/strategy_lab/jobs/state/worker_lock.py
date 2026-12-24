@@ -5,6 +5,7 @@ import time
 
 from strategy_lab.errors import SlabError
 from strategy_lab.jobs.state.control import settle_running
+from strategy_lab.mining.files.result_folder import resolve_task_folder
 from strategy_lab.mining.files.round_files import remove_round_leftovers
 from strategy_lab.platform.file_lock import file_lock
 from strategy_lab.storage.queue.models import Task
@@ -90,6 +91,8 @@ def remove_interrupted_round_leftovers(data_path: Path) -> tuple[Path, ...]:
     for task in list_tasks(data_path):
         if not task.result_folder:
             continue
-        folder = Path(data_path) / task.result_folder
+        folder = resolve_task_folder(data_path, task.id, task.result_folder)
+        if folder is None:
+            continue
         removed.extend(remove_round_leftovers(folder))
     return tuple(removed)

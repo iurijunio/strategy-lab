@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "jobs"))
 
-from job_support import make_project
+from job_support import make_project, result_folder
 from results_support import (
     TWO_ROUNDS,
     rewrite_parquet,
@@ -40,7 +40,7 @@ def text_project(tmp_path_factory):
             )
     for row in list_rounds(project.data_path, task.id):
         _, lines_path = round_paths(
-            project.data_path / f"tasks/{task.id}", row.round_key
+            project.data_path / result_folder(project, task.id), row.round_key
         )
         rewrite_parquet(
             lines_path,

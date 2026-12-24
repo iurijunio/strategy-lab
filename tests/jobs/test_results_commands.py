@@ -1,7 +1,7 @@
 import threading
 
 import pytest
-from job_support import make_project, make_task
+from job_support import make_project, make_task, result_folder
 from worker_support import slow_evaluate, wait_for
 
 from results_support import (
@@ -65,7 +65,7 @@ def test_results_filters_round_and_sweep_match_export(tmp_path):
     task = run_small_search(project)
     for row in list_rounds(project.data_path, task.id):
         _, lines_path = round_paths(
-            project.data_path / f"tasks/{task.id}", row.round_key
+            project.data_path / result_folder(project, task.id), row.round_key
         )
         rewrite_parquet(
             lines_path,
@@ -178,7 +178,7 @@ def test_missing_or_damaged_round_file_names_the_round(tmp_path, damage, expecte
     task = run_small_search(project)
     row = list_rounds(project.data_path, task.id)[0]
     regions_path, lines_path = round_paths(
-        project.data_path / f"tasks/{task.id}", row.round_key
+        project.data_path / result_folder(project, task.id), row.round_key
     )
     if damage == "missing_lines":
         lines_path.unlink()
@@ -204,7 +204,7 @@ def test_results_order_by_median_fr_with_round_and_line_tie_break(tmp_path):
     task = run_small_search(project)
     for row in list_rounds(project.data_path, task.id):
         _, lines_path = round_paths(
-            project.data_path / f"tasks/{task.id}", row.round_key
+            project.data_path / result_folder(project, task.id), row.round_key
         )
         rewrite_parquet(
             lines_path,
@@ -237,7 +237,7 @@ def test_results_reject_members_and_leaders_out_of_range(tmp_path):
         task = run_small_search(project)
         row = list_rounds(project.data_path, task.id)[0]
         _, lines_path = round_paths(
-            project.data_path / f"tasks/{task.id}", row.round_key
+            project.data_path / result_folder(project, task.id), row.round_key
         )
         rewrite_parquet(lines_path, query, [str(lines_path)])
         with pytest.raises(SlabError) as info:

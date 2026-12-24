@@ -234,8 +234,9 @@ def test_migrations_apply_in_order(tmp_path, monkeypatch):
             "INSERT INTO order_log VALUES (1)",
         ),
         2: ("INSERT INTO order_log VALUES (2)",),
+        3: ("INSERT INTO order_log VALUES (3)",),
     }
     monkeypatch.setattr(database, "MIGRATIONS", migrations)
     with database.open_database(tmp_path) as connection:
         rows = connection.execute("SELECT step FROM order_log").fetchall()
-    assert rows == [(1,), (2,)]
+    assert rows == [(1,), (2,), (3,)]

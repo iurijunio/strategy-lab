@@ -13,6 +13,7 @@ from source_support import write_source
 
 from results_support import TWO_ROUNDS, run_small_search
 
+from job_support import result_folder
 from strategy_lab.jobs.manage.results import export_search_results, search_results
 from strategy_lab.jobs.manage.start import start_search
 from strategy_lab.jobs.worker.loop import run_worker
@@ -58,8 +59,11 @@ def test_lost_database_old_task_folder_never_feeds_new_results(tmp_path):
     assert old_configuration is not None
     old_results = search_results(old_project.root, old_task.id, page_size=1000)
     assert old_results["lines"]
-    old_folder = old_project.data_path / "tasks/1"
-    old_files = sorted(path.name for path in old_folder.glob("*.parquet"))
+    old_folder = old_project.data_path / result_folder(old_project, old_task.id)
+    old_files = sorted(
+        path.relative_to(old_folder).as_posix()
+        for path in old_folder.rglob("*.parquet")
+    )
     assert len(old_files) == 4
     old_bytes = {name: (old_folder / name).read_bytes() for name in old_files}
 
@@ -88,7 +92,13 @@ def test_lost_database_old_task_folder_never_feeds_new_results(tmp_path):
     new_results = search_results(old_project.root, 1, page_size=1000)
     assert new_results["lines"]
     assert new_results["lines"] != old_results["lines"]
-    assert sorted(path.name for path in old_folder.glob("*.parquet")) == old_files
+    assert (
+        sorted(
+            path.relative_to(old_folder).as_posix()
+            for path in old_folder.rglob("*.parquet")
+        )
+        == old_files
+    )
     assert any(
         (old_folder / name).read_bytes() != old_bytes[name] for name in old_files
     )

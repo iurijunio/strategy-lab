@@ -144,7 +144,7 @@ def test_memory_limit_fails_running_task_and_releases_its_memory(tmp_path, monke
     assert results[0]["status"] == "ok"
     assert results[0]["tasks"][0]["failure_code"] == "memory_limit"
     folder = project.data_path / final.result_folder
-    assert list(folder.glob("*.parquet")) == []
+    assert list(folder.rglob("*.parquet")) == []
 
 
 def test_unexpected_error_fails_only_that_task(tmp_path, monkeypatch):

@@ -11,7 +11,7 @@ def sample(**changes):
         "strategy": "channel_breakout",
         "instrument": "alpha",
         "state": "running",
-        "result_folder": "tasks/7",
+        "result_folder": "searches/alpha/channel_breakout/0007_2026-12-24",
         "folder_bytes": 1536,
         "memory_bytes": 512 * 1024 * 1024,
         "memory_limit_mb": 1024,
@@ -37,7 +37,7 @@ def test_render_screen_shows_every_required_value():
         "channel_breakout",
         "alpha",
         "running",
-        "tasks/7",
+        "searches/alpha/channel_breakout/0007_2026-12-24",
         "1.5 KB",
         "512.0/1024 MB",
         "2/4",
@@ -96,7 +96,10 @@ def test_render_screen_changes_when_configuration_values_change():
 
 
 def test_render_screen_fits_narrow_terminal_and_multiple_tasks():
-    first = sample(task_id=1, result_folder="tasks/very-long-folder-name/1")
+    first = sample(
+        task_id=1,
+        result_folder="searches/alpha/channel_breakout/0001_2026-12-24",
+    )
     second = sample(task_id=2, instrument="beta", state="paused")
     text = render_screen([first, second], 36)
     lines = text.splitlines()

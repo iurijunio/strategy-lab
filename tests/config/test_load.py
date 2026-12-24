@@ -116,7 +116,7 @@ def test_public_model_metadata():
         ImportConfig(source_path="data/source", extra_field=1)
 
 
-def test_real_repository_factory_loads_cleanly():
+def test_real_repository_factory_loads_cleanly(factory_root):
     root = project_root()
     cases = [
         ("device", DeviceConfig),
@@ -126,7 +126,7 @@ def test_real_repository_factory_loads_cleanly():
     ]
     before = {name: factory_path(root, name).read_bytes() for name, _ in cases}
     for name, model_cls in cases:
-        loaded = load_config(root, name)
+        loaded = load_config(factory_root, name)
         assert loaded.name == name
         assert isinstance(loaded.model, model_cls)
         assert set(loaded.fields) == set(model_cls.model_fields)

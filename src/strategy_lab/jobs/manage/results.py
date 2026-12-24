@@ -5,6 +5,8 @@ from typing import Any
 from strategy_lab.errors import SlabError
 from strategy_lab.jobs.manage.common import require_data_path, require_task
 from strategy_lab.jobs.state.folders import resolve_task_folder
+from strategy_lab.mining.files.round_files import round_paths
+from strategy_lab.platform.links import is_link
 from strategy_lab.mining.files.round_decode import (
     MEMORY_ERRORS,
     query_memory_error,
@@ -69,7 +71,7 @@ def _select_rounds(
 def _load_rounds(connection, data_path: Path, task, selected) -> None:
     folder = resolve_task_folder(data_path, task.id, task.result_folder)
     for row in selected:
-        if folder is None:
+        if folder is None or is_link(folder):
             raise SlabError(
                 "round_file_not_found",
                 f"Round {row.round_number} ({row.round_key}) of task"
@@ -80,7 +82,32 @@ def _load_rounds(connection, data_path: Path, task, selected) -> None:
                     "round_key": row.round_key,
                 },
             )
-        load_round_into_results(connection, folder, row.round_number, row.round_key)
+        try:
+            round_paths(folder, row.round_key)
+        except ValueError:
+            raise SlabError(
+                "round_file_not_found",
+                f"Round {row.round_number} ({row.round_key}) of task"
+                f" {task.id} has an invalid round key or folder.",
+                "Run the round again or start a new task.",
+                details={
+                    "round": row.round_number,
+                    "round_key": row.round_key,
+                },
+            ) from None
+        try:
+            load_round_into_results(connection, folder, row.round_number, row.round_key)
+        except ValueError:
+            raise SlabError(
+                "round_file_not_found",
+                f"Round {row.round_number} ({row.round_key}) of task"
+                f" {task.id} has an invalid round key or folder.",
+                "Run the round again or start a new task.",
+                details={
+                    "round": row.round_number,
+                    "round_key": row.round_key,
+                },
+            ) from None
 
 
 def search_results(

@@ -288,9 +288,12 @@ def test_killed_child_leaves_no_complete_round_and_new_run_works(tmp_path):
     finally:
         process.kill()
         process.wait(timeout=30)
-    assert not list(folder.glob("*.regions.parquet"))
-    assert not list(folder.glob("*.lines.parquet"))
-    leftovers = [path for path in folder.iterdir() if path.name.startswith(TEMP_PREFIX)]
+    round_dir = folder / "M1"
+    assert not list(round_dir.glob("*.regions.parquet"))
+    assert not list(round_dir.glob("*.lines.parquet"))
+    leftovers = [
+        path for path in round_dir.iterdir() if path.name.startswith(TEMP_PREFIX)
+    ]
     assert leftovers
     removed = remove_round_leftovers(folder)
     assert set(removed) == set(leftovers)
@@ -300,4 +303,6 @@ def test_killed_child_leaves_no_complete_round_and_new_run_works(tmp_path):
     stored = read_round(folder, probe_round().key)
     assert summary.tests == 6
     assert stored.round_key == probe_round().key
-    assert not [path for path in folder.iterdir() if path.name.startswith(TEMP_PREFIX)]
+    assert not [
+        path for path in round_dir.iterdir() if path.name.startswith(TEMP_PREFIX)
+    ]
