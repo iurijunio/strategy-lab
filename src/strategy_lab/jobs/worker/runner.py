@@ -19,6 +19,7 @@ from strategy_lab.jobs.worker.memory import memory_error
 from strategy_lab.jobs.worker.runtime import TaskRuntime
 from strategy_lab.mining.evaluation.prepared import prepare_round
 from strategy_lab.mining.evaluation.signal_cache import SignalCache
+from strategy_lab.mining.files.result_folder import resolve_task_folder
 from strategy_lab.mining.files.round_store import run_and_store_round
 from strategy_lab.mining.planning.time_value import minutes_value
 from strategy_lab.storage.queue.models import Task
@@ -183,7 +184,13 @@ def _run_rounds(
     forced_close = minutes_value(job.plan.forced_close_time)
     main_parameters = tuple(job.strategy_config.main_parameters or ())
     cache = SignalCache.from_megabytes(context.signal_cache_mb)
-    folder = context.data_path / task.result_folder
+    folder = resolve_task_folder(context.data_path, task.id, task.result_folder)
+    if folder is None:
+        raise SlabError(
+            "internal_error",
+            f"Task {task.id} has an invalid result folder.",
+            "Start a new task with a fresh configuration.",
+        )
     for number, round_item in enumerate(rounds, start=1):
         row = existing.get(number)
         if row is not None and row.state == "done":

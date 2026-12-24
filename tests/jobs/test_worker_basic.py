@@ -9,6 +9,7 @@ from job_support import (
     instrument_model,
     make_project,
     make_task,
+    result_folder,
     tree_hashes,
 )
 
@@ -46,7 +47,7 @@ def test_worker_runs_a_search_task_to_done(tmp_path):
     final = get_task(project.data_path, task.id)
     assert final.state == "done"
     assert final.code_signature == "sig"
-    assert final.result_folder == f"tasks/{task.id}"
+    assert final.result_folder == result_folder(project, task.id)
     assert final.configuration is not None
     assert answer == {
         "status": "ok",
@@ -67,7 +68,7 @@ def test_worker_runs_a_search_task_to_done(tmp_path):
     assert rounds[0].summary["tests"] == 6
     assert rounds[0].summary["find_count"] >= 0
     folder = project.data_path / final.result_folder
-    files = sorted(path.name for path in folder.glob("*.parquet"))
+    files = sorted(path.name for path in folder.rglob("*.parquet"))
     assert len(files) == 2
     assert folder.is_dir()
     assert "done" in stream.text()
@@ -175,8 +176,8 @@ def test_two_tasks_run_in_order_and_keep_separate_folders(tmp_path):
     assert [item["id"] for item in answer["tasks"]] == [first.id, second.id]
     assert get_task(project.data_path, first.id).state == "done"
     assert get_task(project.data_path, second.id).state == "done"
-    first_folder = project.data_path / f"tasks/{first.id}"
-    second_folder = project.data_path / f"tasks/{second.id}"
+    first_folder = project.data_path / result_folder(project, first.id)
+    second_folder = project.data_path / result_folder(project, second.id)
     assert tree_hashes(first_folder) == tree_hashes(second_folder)
     assert tree_hashes(first_folder)
 
@@ -191,8 +192,8 @@ def test_deleted_task_folder_is_never_reused(tmp_path):
     run_worker(project.root, signature="sig")
     final = get_task(project.data_path, second.id)
     assert final.state == "done"
-    assert final.result_folder == f"tasks/{second.id}"
-    assert final.result_folder != f"tasks/{first.id}"
+    assert final.result_folder == result_folder(project, second.id)
+    assert final.result_folder != result_folder(project, first.id)
     assert tree_hashes(project.data_path / final.result_folder)
 
 

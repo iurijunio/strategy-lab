@@ -6,7 +6,7 @@ from pathlib import Path
 
 import duckdb
 import pytest
-from job_support import make_project
+from job_support import make_project, result_folder
 
 from results_support import TWO_ROUNDS, run_small_search
 
@@ -37,7 +37,7 @@ def make_round(tmp_path, name="project"):
     project = make_project(tmp_path, strategy=TWO_ROUNDS, name=name)
     task = run_small_search(project)
     row = list_rounds(project.data_path, task.id)[0]
-    folder = project.data_path / f"tasks/{task.id}"
+    folder = project.data_path / result_folder(project, task.id)
     regions_path, lines_path = round_paths(folder, row.round_key)
     return project, task, row, folder, regions_path, lines_path
 

@@ -1,7 +1,7 @@
 import threading
 import time
 
-from job_support import make_project, make_task, tree_hashes
+from job_support import make_project, make_task, result_folder, tree_hashes
 
 from strategy_lab.jobs.worker import loop as loop_module
 from strategy_lab.jobs.worker.loop import run_worker
@@ -143,6 +143,6 @@ def test_parallel_jobs_one_and_two_share_pool_and_match_results(tmp_path, monkey
         right_rounds = list_rounds(two.data_path, right_task.id)
         assert len(left_rounds) == len(right_rounds) == 1
         assert normalized(left_rounds[0].summary) == normalized(right_rounds[0].summary)
-        assert tree_hashes(one.data_path / f"tasks/{left_task.id}") == tree_hashes(
-            two.data_path / f"tasks/{right_task.id}"
-        )
+        assert tree_hashes(
+            one.data_path / result_folder(one, left_task.id)
+        ) == tree_hashes(two.data_path / result_folder(two, right_task.id))

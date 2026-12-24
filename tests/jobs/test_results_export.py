@@ -16,6 +16,7 @@ from strategy_lab.errors import SlabError
 from strategy_lab.jobs.manage.results import export_search_results, search_results
 from strategy_lab.mining.files.round_files import round_paths
 from strategy_lab.storage.queue.rounds import list_rounds
+from strategy_lab.storage.queue.tasks import get_task
 
 
 def test_results_read_every_change_from_stored_data(tmp_path):
@@ -24,7 +25,8 @@ def test_results_read_every_change_from_stored_data(tmp_path):
     before = search_results(project.root, task.id)["lines"]
     row = list_rounds(project.data_path, task.id)[0]
     regions_path, lines_path = round_paths(
-        project.data_path / f"tasks/{task.id}", row.round_key
+        project.data_path / get_task(project.data_path, task.id).result_folder,
+        row.round_key,
     )
     rewrite_parquet(
         lines_path,
@@ -72,7 +74,10 @@ def test_export_refuses_existing_file_and_streams_safely(tmp_path):
     assert target.read_text(encoding="utf-8") != "old"
     assert list(tmp_path.glob("*.tmp*")) == []
     row = list_rounds(project.data_path, task.id)[0]
-    _, lines_path = round_paths(project.data_path / f"tasks/{task.id}", row.round_key)
+    _, lines_path = round_paths(
+        project.data_path / get_task(project.data_path, task.id).result_folder,
+        row.round_key,
+    )
     lines_path.unlink()
     failed_target = tmp_path / "failed.csv"
     before = target.read_bytes()
@@ -93,7 +98,8 @@ def test_export_keeps_full_float_precision(tmp_path):
     task = run_small_search(project)
     row = list_rounds(project.data_path, task.id)[0]
     regions_path, lines_path = round_paths(
-        project.data_path / f"tasks/{task.id}", row.round_key
+        project.data_path / get_task(project.data_path, task.id).result_folder,
+        row.round_key,
     )
     rewrite_parquet(
         lines_path,

@@ -232,9 +232,9 @@ def delete_task_unless_running(data_path: Path, task_id: int) -> str | None:
             if row is not None:
                 if isinstance(row[1], str) and row[1]:
                     transaction.execute(
-                        "INSERT OR REPLACE INTO pending_task_folders (task_id) "
-                        "VALUES (?)",
-                        (task_id,),
+                        "INSERT OR REPLACE INTO pending_task_folders "
+                        "(task_id, result_folder) VALUES (?, ?)",
+                        (task_id, row[1]),
                     )
                 return "deleted"
             row = transaction.execute(
@@ -243,12 +243,16 @@ def delete_task_unless_running(data_path: Path, task_id: int) -> str | None:
             return None if row is None else str(row[0])
 
 
-def pending_folder_task_ids(data_path: Path) -> list[int]:
+def pending_task_folders(data_path: Path) -> list[tuple[int, str | None]]:
     with open_database(data_path) as connection:
         rows = connection.execute(
-            "SELECT task_id FROM pending_task_folders ORDER BY task_id"
+            "SELECT task_id, result_folder FROM pending_task_folders ORDER BY task_id"
         ).fetchall()
-    return [int(row[0]) for row in rows]
+    return [(int(row[0]), row[1]) for row in rows]
+
+
+def pending_folder_task_ids(data_path: Path) -> list[int]:
+    return [task_id for task_id, _ in pending_task_folders(data_path)]
 
 
 def clear_pending_folder_task(data_path: Path, task_id: int) -> bool:

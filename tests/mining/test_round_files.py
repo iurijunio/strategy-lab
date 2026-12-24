@@ -197,7 +197,9 @@ def test_round_trip_stores_values_positions_weekdays_and_lines(tmp_path):
         for member in line.members:
             expected_line_of_region[member] = line_index
     assert np.array_equal(stored.line_of_region, expected_line_of_region)
-    files = sorted(path.name for path in folder.iterdir())
+    files = sorted(
+        path.name for path in round_paths(folder, round_item.key)[0].parent.iterdir()
+    )
     assert files == [
         round_paths(folder, round_item.key)[1].name,
         round_paths(folder, round_item.key)[0].name,
@@ -266,7 +268,7 @@ def test_gene_names_do_not_collide_with_fixed_columns(tmp_path):
         stop_type="points",
         target_type="stop_multiple",
         exit_mode="no_signal_exit",
-        key="collision:round",
+        key="M1:long:points:stop_multiple:no_signal_exit",
         genes=(
             Gene("start", (10, 20)),
             Gene("trades", (400, 500)),
@@ -344,25 +346,25 @@ def test_missing_truncated_foreign_and_wrong_version_files_are_refused(tmp_path)
         read_round(tmp_path / "absent", round_item.key)
     assert missing_folder.value.code == "round_file_not_found"
     regions_path, lines_path = round_paths(valid, round_item.key)
-    copied = tmp_path / "missing lines"
-    copied.mkdir()
+    copied = tmp_path / "missing lines" / "M1"
+    copied.mkdir(parents=True)
     shutil.copy2(regions_path, copied / regions_path.name)
     with pytest.raises(SlabError) as missing_lines:
-        read_round(copied, round_item.key)
+        read_round(copied.parent, round_item.key)
     assert missing_lines.value.code == "round_file_not_found"
     assert lines_path.name in missing_lines.value.message
-    truncated = tmp_path / "truncated"
-    truncated.mkdir()
+    truncated = tmp_path / "truncated" / "M1"
+    truncated.mkdir(parents=True)
     shutil.copy2(regions_path, truncated / regions_path.name)
     shutil.copy2(lines_path, truncated / lines_path.name)
     target = truncated / regions_path.name
     data = target.read_bytes()
     target.write_bytes(data[: max(1, len(data) // 3)])
     with pytest.raises(SlabError) as cut:
-        read_round(truncated, round_item.key)
+        read_round(truncated.parent, round_item.key)
     assert cut.value.code == "round_file_corrupted"
-    foreign = tmp_path / "foreign"
-    foreign.mkdir()
+    foreign = tmp_path / "foreign" / "M1"
+    foreign.mkdir(parents=True)
     con = duckdb.connect(":memory:")
     con.execute(
         "COPY (SELECT 1 AS x) TO ? (FORMAT PARQUET, COMPRESSION ZSTD)",
@@ -374,10 +376,10 @@ def test_missing_truncated_foreign_and_wrong_version_files_are_refused(tmp_path)
     )
     con.close()
     with pytest.raises(SlabError) as fake:
-        read_round(foreign, round_item.key)
+        read_round(foreign.parent, round_item.key)
     assert fake.value.code == "round_file_corrupted"
-    wrong_version = tmp_path / "wrong version"
-    wrong_version.mkdir()
+    wrong_version = tmp_path / "wrong version" / "M1"
+    wrong_version.mkdir(parents=True)
     shutil.copy2(lines_path, wrong_version / lines_path.name)
     con = duckdb.connect(":memory:")
     metadata = (
@@ -394,7 +396,7 @@ def test_missing_truncated_foreign_and_wrong_version_files_are_refused(tmp_path)
     )
     con.close()
     with pytest.raises(SlabError) as old:
-        read_round(wrong_version, round_item.key)
+        read_round(wrong_version.parent, round_item.key)
     assert old.value.code == "round_format_unsupported"
 
 
@@ -469,4 +471,8 @@ def test_paths_with_spaces_and_accents_work(tmp_path):
     stored = read_round(folder, round_item.key)
     assert stored.round_key == round_item.key
     assert np.array_equal(stored.regions["trades"], [450, 520])
-    assert not [path for path in folder.iterdir() if path.name.startswith(TEMP_PREFIX)]
+    assert not [
+        path
+        for path in round_paths(folder, round_item.key)[0].parent.iterdir()
+        if path.name.startswith(TEMP_PREFIX)
+    ]

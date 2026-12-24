@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 import pytest
-from job_support import make_project
+from job_support import make_project, result_folder
 
 from results_support import TWO_ROUNDS, run_small_search
 
@@ -23,11 +23,12 @@ def test_export_refuses_any_target_inside_data_path(tmp_path):
     task = run_small_search(project)
     db = project.data_path / "slab.db"
     db_before = db.read_bytes()
+    task_folder = project.data_path / result_folder(project, task.id)
     victims = [
         project.data_path / "victim.csv",
         project.data_path / "candles" / "alpha" / "victim.csv",
-        project.data_path / "tasks" / str(task.id) / "victim.csv",
-        project.data_path / "tasks" / str(task.id) / ".." / ".." / "escape.csv",
+        task_folder / "victim.csv",
+        task_folder / ".." / ".." / "escape.csv",
         project.data_path / ".." / "data" / "through_dot.csv",
     ]
     for target in victims:

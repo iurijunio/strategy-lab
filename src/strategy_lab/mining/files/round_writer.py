@@ -11,6 +11,7 @@ from strategy_lab.mining.files.round_files import (
     TEMP_PREFIX,
     cast_columns,
     copy_to_parquet,
+    prepare_round_folder,
     quote_columns,
     remove_if_present,
     round_metadata,
@@ -30,7 +31,6 @@ from trading_core.candles.duckdb_session import memory_connection
 class RoundWriter:
     def __init__(self, folder, round_item, weekdays):
         self.folder = Path(folder)
-        self.folder.mkdir(parents=True, exist_ok=True)
         self.round_item = round_item
         self.weekdays = tuple(int(day) for day in weekdays)
         if not self.weekdays:
@@ -40,6 +40,7 @@ class RoundWriter:
         if any(day < 1 or day > 7 for day in self.weekdays):
             raise ValueError("weekdays must be between 1 and 7")
         self.columns = stored_region_columns(round_item)
+        self.output_folder = prepare_round_folder(self.folder, round_item.key)
         self.regions_path, self.lines_path = round_paths(self.folder, round_item.key)
         self._identifier = uuid4().hex
         self._stack = ExitStack()
@@ -55,7 +56,7 @@ class RoundWriter:
         return self._connection
 
     def _temp_path(self, label):
-        path = self.folder / f"{TEMP_PREFIX}{self._identifier}-{label}"
+        path = self.output_folder / f"{TEMP_PREFIX}{self._identifier}-{label}"
         self._temps.add(path)
         return path
 

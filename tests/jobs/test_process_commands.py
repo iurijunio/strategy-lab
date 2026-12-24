@@ -8,7 +8,7 @@ from cli_process_support import (
     stop_process,
     wait_for,
 )
-from job_support import make_project
+from job_support import make_project, result_folder
 
 from strategy_lab.storage.queue.attempts import list_attempts
 from strategy_lab.storage.queue.rounds import list_rounds
@@ -86,7 +86,7 @@ def test_cli_small_search_full_flow_and_attempts_after_delete(tmp_path):
     finally:
         stop_process(worker2)
     assert get_task(project.data_path, cancel_id).state == "cancelled"
-    cancel_folder = project.data_path / f"tasks/{cancel_id}"
+    cancel_folder = project.data_path / get_task(project.data_path, cancel_id).result_folder
     assert list(cancel_folder.rglob("*.parquet")) == []
     assert all(row.state != "done" for row in list_rounds(project.data_path, cancel_id))
 
@@ -96,7 +96,7 @@ def test_cli_small_search_full_flow_and_attempts_after_delete(tmp_path):
     assert deleted["deleted"] is True
     assert deleted["attempts_kept"] is True
     assert get_task(project.data_path, task_id) is None
-    assert not (project.data_path / f"tasks/{task_id}").exists()
+    assert not (project.data_path / result_folder(project, task_id)).exists()
     attempts_after = cli_ok(
         project.root, "attempts", "list", "--strategy", "channel_breakout"
     )
@@ -153,9 +153,9 @@ def test_killed_worker_show_resume_and_worker_finish_the_search(tmp_path):
     assert final.state == "done"
     rounds = list_rounds(project.data_path, task_id)
     assert [row.state for row in rounds] == ["done", "done"]
-    folder = project.data_path / f"tasks/{task_id}"
-    assert len(list(folder.glob("*.parquet"))) == 4
-    assert list(folder.glob(".tmp-round-*")) == []
+    folder = project.data_path / get_task(project.data_path, task_id).result_folder
+    assert len(list(folder.rglob("*.parquet"))) == 4
+    assert list(folder.rglob(".tmp-round-*")) == []
     results = cli_ok(project.root, "search", "results", str(task_id))
     assert results["rounds_finished"] == 2
     assert results["lines"]

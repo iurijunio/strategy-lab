@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from strategy_lab import strategies as strategy_registry
@@ -12,6 +12,11 @@ from strategy_lab.jobs.prepare.configuration import (
     job_plan,
 )
 from strategy_lab.jobs.prepare.import_guard import ImportWarning, import_if_due
+from strategy_lab.mining.files.result_folder import (
+    ensure_task_folder,
+    resolve_task_folder,
+    result_folder_path,
+)
 from strategy_lab.mining.planning.windows import WindowWarning
 from strategy_lab.platform.file_lock import LockWait
 from strategy_lab.storage.candles.pins import pin_task_candles
@@ -21,6 +26,7 @@ from strategy_lab.storage.queue.models import Task
 from strategy_lab.storage.queue.tasks import get_task, update_task
 from trading_core.contracts.errors import ContractError
 from trading_core.engine.function_check import check_signal
+from trading_core.instruments.clock import local_day
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +66,12 @@ def prepare_task(
             "Start a new task; only tasks started with the current code can be resumed.",
         )
     if task.configuration is not None:
+        if resolve_task_folder(data_path, task.id, task.result_folder) is None:
+            raise SlabError(
+                "internal_error",
+                f"Task {task_id} has an invalid result folder.",
+                "Start a new task with a fresh configuration.",
+            )
         job = job_plan(task.configuration, task.strategy, task.instrument)
         return TaskSetup(
             task=task,
@@ -109,7 +121,9 @@ def prepare_task(
         sheet,
     )
     job = job_plan(snapshot, task.strategy, task.instrument)
-    result_folder = f"tasks/{task.id}"
+    moment = datetime.now(timezone.utc) if now is None else now
+    day = local_day(moment, sheet).isoformat()
+    result_folder = result_folder_path(task.instrument, task.strategy, task.id, day)
     updated = update_task(
         data_path,
         task.id,
@@ -120,7 +134,7 @@ def prepare_task(
     )
     if updated is None:
         raise task_not_found(task.id)
-    (data_path / result_folder).mkdir(parents=True, exist_ok=True)
+    ensure_task_folder(data_path, task.id, result_folder)
     saved = get_task(data_path, task.id)
     if saved is None:
         raise task_not_found(task.id)

@@ -12,6 +12,7 @@ from strategy_lab.jobs.worker.loop import run_worker
 from strategy_lab.mining.files.round_files import round_paths
 from strategy_lab.mining.files.round_reader import read_round
 from strategy_lab.storage.queue.rounds import list_rounds
+from strategy_lab.storage.queue.tasks import get_task
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 CSV_COLUMNS = [
@@ -59,7 +60,7 @@ def weekday_names(mask):
 
 def expected_lines(project, task_id):
     rounds = list_rounds(project.data_path, task_id)
-    folder = project.data_path / f"tasks/{task_id}"
+    folder = project.data_path / get_task(project.data_path, task_id).result_folder
     expected = []
     for row in rounds:
         if row.state != "done":

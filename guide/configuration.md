@@ -10,7 +10,7 @@ Limits and choices live in JSON files, never in code.
 - The user file can be edited by hand or with `slab config`. Both go through the same checks.
 - One invalid value refuses the whole file, before anything runs. A refused `set` leaves the file untouched.
 - Overrides merge by key: changing one timeframe or parameter keeps the other factory values. A range is replaced whole, and lists are replaced whole.
-- A dotted path selects a nested value, for example `instruments.win.channel_period.M1`. Lists and ranges are written as JSON on the command line.
+- A dotted path selects a nested value, for example `instruments.win.channel_period.M1`. Lists and ranges are written as JSON on the command line. In bash, zsh or PowerShell 7, lists keep their JSON quotes: `'["M1","M5"]'`. In Windows PowerShell 5.1, escape the inner quotes: `'[\"M1\",\"M5\"]'`; the unescaped form reaches Python without the quotes and is refused.
 - Memory values in megabytes always mean `1024 * 1024` bytes, in configuration fields, descriptions and messages.
 
 ## Change a value

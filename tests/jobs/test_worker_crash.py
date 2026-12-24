@@ -12,6 +12,7 @@ from worker_support import (
     wait_process,
 )
 
+from strategy_lab.jobs.manage.results import export_search_results, search_results
 from strategy_lab.jobs.screen.model import RoundLine
 from strategy_lab.jobs.state.resume import resume_task
 from strategy_lab.jobs.state.worker_lock import recover_under_worker_lock
@@ -52,8 +53,8 @@ def assert_same_round_contents(clean, crash, task_id):
     clean_rounds = list_rounds(clean.data_path, task_id)
     crash_rounds = list_rounds(crash.data_path, task_id)
     assert len(clean_rounds) == len(crash_rounds)
-    clean_folder = clean.data_path / f"tasks/{task_id}"
-    crash_folder = crash.data_path / f"tasks/{task_id}"
+    clean_folder = clean.data_path / get_task(clean.data_path, task_id).result_folder
+    crash_folder = crash.data_path / get_task(crash.data_path, task_id).result_folder
     for left, right in zip(clean_rounds, crash_rounds):
         assert left.state == right.state == "done"
         assert left.round_key == right.round_key
@@ -104,7 +105,20 @@ def test_crash_mid_round_resume_matches_clean_search(tmp_path):
     assert answer["tasks"][0]["state"] == "done"
     assert get_task(crash.data_path, crash_task.id).state == "done"
     assert_same_round_contents(clean, crash, clean_task.id)
-    leftovers = list((crash.data_path / f"tasks/{crash_task.id}").glob(".tmp-round-*"))
+    assert (
+        search_results(clean.root, clean_task.id)["lines"]
+        == search_results(crash.root, crash_task.id)["lines"]
+    )
+    clean_export = tmp_path / "clean.csv"
+    crash_export = tmp_path / "crash.csv"
+    export_search_results(clean.root, clean_task.id, clean_export)
+    export_search_results(crash.root, crash_task.id, crash_export)
+    assert clean_export.read_bytes() == crash_export.read_bytes()
+    leftovers = list(
+        (
+            crash.data_path / get_task(crash.data_path, crash_task.id).result_folder
+        ).rglob(".tmp-round-*")
+    )
     assert leftovers == []
 
 
@@ -131,8 +145,8 @@ def test_crash_between_files_and_sqlite_record_redoes_round(tmp_path):
     assert len(rounds) == 1
     assert rounds[0].state == "running"
     assert (rounds[0].summary or {}).get("end_reason") is None
-    folder = crash.data_path / f"tasks/{crash_task.id}"
-    assert len(list(folder.glob("*.parquet"))) == 2
+    folder = crash.data_path / get_task(crash.data_path, crash_task.id).result_folder
+    assert len(list(folder.rglob("*.parquet"))) == 2
     assert get_task(crash.data_path, crash_task.id).state == "running"
     assert recover_under_worker_lock(crash.data_path) == [crash_task.id]
     crashed = get_task(crash.data_path, crash_task.id)

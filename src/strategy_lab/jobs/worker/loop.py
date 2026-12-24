@@ -11,7 +11,10 @@ from strategy_lab.jobs.prepare.signature import code_signature
 from strategy_lab.jobs.screen.render import render_screen
 from strategy_lab.jobs.screen.terminal import TerminalScreen
 from strategy_lab.jobs.state.control import interrupt_error
-from strategy_lab.jobs.state.folders import remove_pending_task_folders
+from strategy_lab.jobs.state.folders import (
+    remove_pending_task_folders,
+    resolve_task_folder,
+)
 from strategy_lab.jobs.state.worker_lock import (
     remove_interrupted_round_leftovers,
     worker_session,
@@ -124,17 +127,21 @@ def _run_loop(
 
     def redraw() -> None:
         with lock:
-            snapshots = [
-                runtime.snapshot(
-                    now=time.monotonic(),
-                    folder_bytes=directory_size(data_path / runtime.result_folder)
-                    if runtime.result_folder
-                    else 0,
-                    memory_bytes=hardware.process_memory_bytes(),
-                    memory_limit_mb=max_memory,
+            snapshots = []
+            for runtime in sorted(runtimes.values(), key=lambda item: item.task_id):
+                folder = resolve_task_folder(
+                    data_path, runtime.task_id, runtime.result_folder
                 )
-                for runtime in sorted(runtimes.values(), key=lambda item: item.task_id)
-            ]
+                snapshots.append(
+                    runtime.snapshot(
+                        now=time.monotonic(),
+                        folder_bytes=directory_size(folder)
+                        if folder is not None
+                        else 0,
+                        memory_bytes=hardware.process_memory_bytes(),
+                        memory_limit_mb=max_memory,
+                    )
+                )
         terminal.draw(render_screen(snapshots, columns))
 
     memory_failed = False

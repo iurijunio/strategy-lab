@@ -1,7 +1,7 @@
 import shutil
 
 import pytest
-from job_support import make_project
+from job_support import make_project, result_folder
 
 from results_support import run_small_search, rewrite_parquet
 
@@ -10,6 +10,7 @@ from strategy_lab.jobs.manage.results import export_search_results, search_resul
 from strategy_lab.mining.files.round_files import round_paths
 from strategy_lab.mining.files.round_reader import read_round
 from strategy_lab.storage.queue.rounds import list_rounds
+from strategy_lab.storage.queue.tasks import get_task
 
 REGION_CASES = [
     (
@@ -177,7 +178,7 @@ def test_results_reject_every_damaged_round_read_round_refuses(
     root = shutil.copytree(base_root, tmp_path / "project")
     data_path = root / "data"
     row = list_rounds(data_path, task_id)[0]
-    folder = data_path / f"tasks/{task_id}"
+    folder = data_path / get_task(data_path, task_id).result_folder
     regions_path, lines_path = round_paths(folder, row.round_key)
     target = regions_path if kind == "regions" else lines_path
     rewrite_parquet(target, query, [str(target)])
@@ -196,7 +197,7 @@ def test_results_and_export_wrap_null_lines_and_flipped_byte_corruption(tmp_path
     project = make_project(base)
     task = run_small_search(project)
     row = list_rounds(project.data_path, task.id)[0]
-    folder = project.data_path / f"tasks/{task.id}"
+    folder = project.data_path / result_folder(project, task.id)
     regions_path, lines_path = round_paths(folder, row.round_key)
     lines_original = lines_path.read_bytes()
     regions_original = regions_path.read_bytes()

@@ -9,7 +9,7 @@ from cli_process_support import (
     stop_process,
     wait_for,
 )
-from job_support import make_project, make_task
+from job_support import make_project, make_task, result_folder
 
 from strategy_lab.storage.queue.rounds import list_rounds
 from strategy_lab.storage.queue.tasks import get_task
@@ -71,7 +71,7 @@ def test_delete_against_worker_start_race(tmp_path):
         finally:
             stop_process(worker)
         final = get_task(project.data_path, task.id)
-        folder = project.data_path / f"tasks/{task.id}"
+        folder = project.data_path / result_folder(project, task.id)
         if code == 0:
             answer = json.loads(out)
             assert answer["deleted"] is True
@@ -83,6 +83,6 @@ def test_delete_against_worker_start_race(tmp_path):
             assert error["code"] == "task_state_invalid"
             assert error["state"] == "running"
             assert final is not None and final.state == "done"
-            assert len(list(folder.glob("*.parquet"))) == 2
+            assert len(list(folder.rglob("*.parquet"))) == 2
             outcomes.add("running")
     assert "deleted" in outcomes or "running" in outcomes

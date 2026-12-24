@@ -119,4 +119,5 @@ MIGRATIONS = {
         )
         """,
     ),
+    3: ("ALTER TABLE pending_task_folders ADD COLUMN result_folder TEXT",),
 }

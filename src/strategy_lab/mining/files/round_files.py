@@ -2,7 +2,7 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
-from urllib.parse import quote
+import re
 
 import numpy as np
 
@@ -103,14 +103,74 @@ LINE_COLUMNS = (
 )
 
 
+_TIMEFRAME = re.compile(r"M([1-9][0-9]{0,3})")
+_TOKEN = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def parse_round_key(round_key):
+    if not isinstance(round_key, str):
+        raise ValueError("round key must be text")
+    parts = round_key.split(":")
+    if len(parts) != 5:
+        raise ValueError(f"round key must have five parts: {round_key!r}")
+    timeframe, direction, stop_type, target_type, exit_mode = parts
+    match = _TIMEFRAME.fullmatch(timeframe)
+    if match is None or not 1 <= int(match.group(1)) <= 1440:
+        raise ValueError(f"invalid timeframe in round key: {timeframe!r}")
+    for value in (direction, stop_type, target_type, exit_mode):
+        if _TOKEN.fullmatch(value) is None:
+            raise ValueError(f"invalid field in round key: {value!r}")
+    return timeframe, direction, stop_type, target_type, exit_mode
+
+
 def round_file_stem(round_key):
-    return quote(round_key, safe="-._~")
+    _, direction, stop_type, target_type, exit_mode = parse_round_key(round_key)
+    parts = [direction, stop_type]
+    if target_type != "stop_multiple":
+        parts.append(target_type)
+    parts.append(exit_mode)
+    return "-".join(parts)
+
+
+def round_folder(folder, round_key):
+    timeframe, *_ = parse_round_key(round_key)
+    return Path(folder) / timeframe
+
+
+def prepare_round_folder(folder, round_key):
+    base = Path(folder)
+    timeframe_dir = round_folder(base, round_key)
+    if not os.path.lexists(base):
+        try:
+            base.mkdir(parents=True)
+        except FileExistsError:
+            pass
+    if is_link(base) or not base.is_dir():
+        raise OSError(f"task folder is not a plain directory: {base}")
+    if os.path.lexists(timeframe_dir):
+        if is_link(timeframe_dir) or not timeframe_dir.is_dir():
+            raise OSError(f"timeframe folder is not a plain directory: {timeframe_dir}")
+    else:
+        try:
+            timeframe_dir.mkdir()
+        except FileExistsError:
+            pass
+        if is_link(timeframe_dir) or not timeframe_dir.is_dir():
+            raise OSError(f"timeframe folder is not a plain directory: {timeframe_dir}")
+    return timeframe_dir
 
 
 def round_paths(folder, round_key):
     base = Path(folder)
+    timeframe, *_ = parse_round_key(round_key)
     stem = round_file_stem(round_key)
-    return base / f"{stem}{REGIONS_SUFFIX}", base / f"{stem}{LINES_SUFFIX}"
+    directory = base / timeframe
+    if os.path.lexists(directory) and (is_link(directory) or not directory.is_dir()):
+        raise ValueError(f"round folder is not a plain directory: {directory}")
+    return (
+        directory / f"{stem}{REGIONS_SUFFIX}",
+        directory / f"{stem}{LINES_SUFFIX}",
+    )
 
 
 def round_metadata(round_key, kind, genes=None):
@@ -218,14 +278,11 @@ def remove_if_present(path):
         return
 
 
-def remove_round_leftovers(folder):
-    base = Path(folder)
+def _remove_temp_files(folder):
     try:
-        if not base.is_dir() or is_link(base):
-            return ()
-        entries = list(base.iterdir())
+        entries = list(Path(folder).iterdir())
     except OSError:
-        return ()
+        return []
     removed = []
     for entry in entries:
         if not entry.name.startswith(TEMP_PREFIX):
@@ -236,5 +293,30 @@ def remove_round_leftovers(folder):
             entry.unlink()
         except FileNotFoundError:
             continue
+        except OSError:
+            continue
         removed.append(entry)
+    return removed
+
+
+def remove_round_leftovers(folder):
+    base = Path(folder)
+    try:
+        if not base.is_dir() or is_link(base):
+            return ()
+        entries = list(base.iterdir())
+    except OSError:
+        return ()
+    removed = []
+    for entry in entries:
+        if is_link(entry):
+            continue
+        if entry.is_dir():
+            removed.extend(_remove_temp_files(entry))
+        elif entry.name.startswith(TEMP_PREFIX) and entry.is_file():
+            try:
+                entry.unlink()
+            except OSError:
+                continue
+            removed.append(entry)
     return tuple(removed)

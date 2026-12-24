@@ -71,8 +71,8 @@ def test_ctrl_c_marks_running_task_failed_without_partial_files(tmp_path):
     assert final.state == "failed"
     assert final.failure_code == "worker_interrupted"
     folder = project.data_path / final.result_folder
-    assert list(folder.glob("*.parquet")) == []
-    assert list(folder.glob(".tmp-round-*")) == []
+    assert list(folder.rglob("*.parquet")) == []
+    assert list(folder.rglob(".tmp-round-*")) == []
     rounds = list_rounds(project.data_path, task.id)
     assert all(row.state != "done" for row in rounds)
 
@@ -98,8 +98,8 @@ def test_real_sigint_marks_running_task_failed_without_partial_files(tmp_path):
     assert final.state == "failed"
     assert final.failure_code == "worker_interrupted"
     folder = project.data_path / final.result_folder
-    assert list(folder.glob("*.parquet")) == []
-    assert list(folder.glob(".tmp-round-*")) == []
+    assert list(folder.rglob("*.parquet")) == []
+    assert list(folder.rglob(".tmp-round-*")) == []
     assert all(row.state != "done" for row in list_rounds(project.data_path, task.id))
 
 

@@ -114,7 +114,7 @@ def make_round(
         stop_type=stop_type,
         target_type=target_type,
         exit_mode=exit_mode,
-        key="eval_probe",
+        key="M1:long:points:stop_multiple:no_signal_exit",
         genes=genes,
         combinations=prod(len(gene.values) for gene in genes),
     )

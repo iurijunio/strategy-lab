@@ -73,7 +73,7 @@ def four_round():
         stop_type="points",
         target_type="stop_multiple",
         exit_mode="no_signal_exit",
-        key="four:round",
+        key="M1:long:points:stop_multiple:no_signal_exit",
         genes=genes,
         combinations=total,
     )

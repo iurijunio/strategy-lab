@@ -74,7 +74,7 @@ def test_pause_waits_current_round_and_resume_continues(tmp_path, monkeypatch):
     rounds = list_rounds(project.data_path, task.id)
     assert len(rounds) == 1 and rounds[0].state == "done"
     folder = project.data_path / paused.result_folder
-    assert len(list(folder.glob("*.parquet"))) == 2
+    assert len(list(folder.rglob("*.parquet"))) == 2
 
     marker = project.data_path / "import_days" / "alpha.txt"
     marker.unlink()
@@ -97,7 +97,7 @@ def test_pause_waits_current_round_and_resume_continues(tmp_path, monkeypatch):
     assert answer["warnings"] == []
     rounds = list_rounds(project.data_path, task.id)
     assert [row.state for row in rounds] == ["done", "done"]
-    assert len(list(folder.glob("*.parquet"))) == 4
+    assert len(list(folder.rglob("*.parquet"))) == 4
 
 
 def test_cancel_stops_at_next_batch_without_partial_file(tmp_path, monkeypatch):
@@ -122,7 +122,7 @@ def test_cancel_stops_at_next_batch_without_partial_file(tmp_path, monkeypatch):
     assert results[0]["tasks"][0]["state"] == "cancelled"
     folder = project.data_path / final.result_folder
     assert list(folder.rglob("*.parquet")) == []
-    assert list(folder.glob(".tmp-round-*")) == []
+    assert list(folder.rglob(".tmp-round-*")) == []
     rounds = list_rounds(project.data_path, task.id)
     assert all(row.state != "done" for row in rounds)
 

@@ -158,7 +158,7 @@ def test_runtime_elapsed_and_estimate_from_round_times():
     runtime = TaskRuntime(1, "channel_breakout", "alpha")
     runtime.update(
         state="running",
-        result_folder="tasks/1",
+        result_folder="searches/alpha/channel_breakout/0001_2026-12-24",
         total_rounds=4,
         tests_ceiling=1000,
         min_fr=5.0,

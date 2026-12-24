@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 from itertools import product
@@ -272,7 +273,7 @@ def test_real_stats_match_direct_and_stopped_good_rows_are_prefix(
 
 
 SCRIPT = r"""
-import json, hashlib
+import json, hashlib, sys
 from pathlib import Path
 import numpy as np
 from numba import njit
@@ -334,7 +335,7 @@ prepared = prepare_round(
     last_entry_time=600, forced_close_time=600, time_step_minutes=30,
     min_weekdays=1, good_region_min_trades=1, signal_cache=SignalCache(0),
 )
-search = load_config(Path.cwd(), "search").model.model_copy(update={
+search = load_config(Path(sys.argv[1]), "search").model.model_copy(update={
     "max_tests_per_round": 10,
     "max_tests_without_new": 0,
     "batch_size": 8,
@@ -375,11 +376,16 @@ print(json.dumps(payload, sort_keys=True))
 def test_two_processes_give_same_round_result(tmp_path):
     script = tmp_path / "round_child.py"
     script.write_text(SCRIPT, encoding="utf-8")
+    config_root = tmp_path / "config_root"
+    shutil.copytree(
+        project_root() / "configs" / "defaults",
+        config_root / "configs" / "defaults",
+    )
     outputs = []
     for seed in ("1", "987654"):
         env = dict(os.environ, PYTHONHASHSEED=seed)
         completed = subprocess.run(
-            [sys.executable, str(script)],
+            [sys.executable, str(script), str(config_root)],
             cwd=project_root(),
             env=env,
             capture_output=True,

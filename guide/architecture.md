@@ -83,7 +83,7 @@ Reference trades live in `tests/reference/`: 84 cases and 204,596 trades over WI
 - `slab search plan <strategy> <instrument>` shows rounds and combinations without running.
 - `slab search start <strategy> <instrument>` queues a task, and `slab worker` runs queued tasks until the queue is empty.
 - Each task pins its candle files, keeps a configuration copy and a code signature, and resumes only from finished rounds.
-- Every round writes two Parquet files in the task result folder. The names are the URL-encoded round key plus `.regions.parquet` for good regions or `.lines.parquet` for final lines.
+- Every round writes two Parquet files in the task result folder, under a timeframe subfolder. The result folder is `searches/<instrument>/<strategy>/<id 4 digits>_<YYYY-MM-DD>`, where the date is the start day in the instrument timezone. The file stem is `<direction>-<stop type>-<exit mode>`, or `<direction>-<stop type>-<target type>-<exit mode>` when the target type is not `stop_multiple`, plus `.regions.parquet` for good regions or `.lines.parquet` for final lines.
 - Round files use format version 2. `weekday_mask` sets one bit per ISO weekday, with Monday as bit 0.
 - `slab search results` and `slab search export` read finished rounds through in-memory DuckDB with a memory limit.
 

@@ -61,8 +61,8 @@ def expect_error(func, *args, code, file, field):
     return error
 
 
-def test_real_factory_search_matches_spec():
-    loaded = load_config(project_root(), NAME)
+def test_real_factory_search_matches_spec(factory_root):
+    loaded = load_config(factory_root, NAME)
     model = loaded.model
     for field in (
         "directions",
