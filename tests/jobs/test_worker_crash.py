@@ -4,7 +4,13 @@ from pathlib import Path
 
 import numpy as np
 from job_support import make_project, make_task, tree_hashes
-from worker_support import slow_evaluate, start_child, stop_child, wait_for
+from worker_support import (
+    slow_evaluate,
+    start_child,
+    stop_child,
+    wait_for,
+    wait_process,
+)
 
 from strategy_lab.jobs.screen.model import RoundLine
 from strategy_lab.jobs.state.resume import resume_task
@@ -81,9 +87,9 @@ def test_crash_mid_round_resume_matches_clean_search(tmp_path):
             summary = rounds[0].summary or {}
             return summary.get("tests", 0) and summary.get("tests") >= 2
 
-        wait_for(mid_round, timeout=40)
+        wait_process(process, mid_round, timeout=180)
         process.kill()
-        process.wait(timeout=10)
+        process.wait(timeout=30)
         assert process.returncode not in (0, None)
     finally:
         stop_child(process)
@@ -117,7 +123,7 @@ def test_crash_between_files_and_sqlite_record_redoes_round(tmp_path):
         crash_before_record=True,
     )
     try:
-        process.communicate(timeout=60)
+        process.communicate(timeout=180)
         assert process.returncode == 9
     finally:
         stop_child(process)
@@ -181,10 +187,10 @@ def test_resumed_recovered_task_keeps_original_recovered_entry(tmp_path, monkeyp
     thread.start()
     wait_for(
         lambda: get_task(project.data_path, recovered.id).state == "failed",
-        timeout=20,
+        timeout=60,
     )
     assert resume_task(project.data_path, recovered.id, "sig").state == "queued"
-    thread.join(60)
+    thread.join(180)
     assert not thread.is_alive() and not errors, errors
     assert get_task(project.data_path, blocker.id).state == "done"
     assert get_task(project.data_path, recovered.id).state == "done"

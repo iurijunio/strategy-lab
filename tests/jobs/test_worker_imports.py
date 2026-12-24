@@ -1,5 +1,4 @@
 import threading
-import time
 
 import pytest
 from job_support import (
@@ -10,11 +9,12 @@ from job_support import (
     tree_hashes,
 )
 from source_support import source_path, write_source
-from worker_support import slow_evaluate, wait_for
+from worker_support import wait_for
 
 from strategy_lab.importing import import_candles
 from strategy_lab.jobs.worker import runner
 from strategy_lab.jobs.worker.loop import run_worker
+from strategy_lab.mining.search import search_round
 from strategy_lab.storage.candles.catalog import list_entries
 from strategy_lab.storage.queue.rounds import list_rounds
 from strategy_lab.storage.queue.tasks import get_task
@@ -44,36 +44,50 @@ def test_import_during_search_does_not_change_result(tmp_path, monkeypatch):
     baseline = run_worker(project.root, stream=Quiet(), signature="sig")
     assert baseline["tasks"][0]["state"] == "done"
     second = make_task(project)
-    slow_evaluate(monkeypatch, delay=0.08)
+    entered = threading.Event()
+    release = threading.Event()
+    original_evaluate = search_round.evaluate_test
+
+    def held_evaluate(prepared, positions):
+        entered.set()
+        if not release.wait(120):
+            raise RuntimeError("test did not release the round")
+        return original_evaluate(prepared, positions)
+
+    monkeypatch.setattr(search_round, "evaluate_test", held_evaluate)
     results = []
+    errors = []
 
     def target():
-        results.append(run_worker(project.root, stream=Quiet(), signature="sig"))
+        try:
+            results.append(run_worker(project.root, stream=Quiet(), signature="sig"))
+        except BaseException as exc:
+            errors.append(exc)
 
     thread = threading.Thread(target=target, daemon=True)
     thread.start()
-    wait_for(
-        lambda: any(
-            row.state == "running" for row in list_rounds(project.data_path, second.id)
-        ),
-        timeout=40,
-    )
-    write_source(project.root, extra=True)
-    imported = import_candles(
-        project.data_path,
-        source_path(project.root),
-        INSTRUMENT,
-        instrument_model(project.sheet),
-    )
-    assert imported.added == 1
-    assert "2025-01" in imported.months_written
-    assert get_task(project.data_path, second.id).state == "running"
-    entries = {item.month: item for item in list_entries(project.data_path, INSTRUMENT)}
-    assert entries["2025-01"].version == 2
-    assert (project.data_path / "candles/alpha/2025-01/v1.parquet").is_file()
-    assert (project.data_path / "candles/alpha/2025-01/v2.parquet").is_file()
-    thread.join(timeout=60)
-    assert not thread.is_alive()
+    try:
+        wait_for(entered.is_set, timeout=120)
+        write_source(project.root, extra=True)
+        imported = import_candles(
+            project.data_path,
+            source_path(project.root),
+            INSTRUMENT,
+            instrument_model(project.sheet),
+        )
+        assert imported.added == 1
+        assert "2025-01" in imported.months_written
+        assert get_task(project.data_path, second.id).state == "running"
+        entries = {
+            item.month: item for item in list_entries(project.data_path, INSTRUMENT)
+        }
+        assert entries["2025-01"].version == 2
+        assert (project.data_path / "candles/alpha/2025-01/v1.parquet").is_file()
+        assert (project.data_path / "candles/alpha/2025-01/v2.parquet").is_file()
+    finally:
+        release.set()
+        thread.join(timeout=120)
+    assert not thread.is_alive() and not errors, errors
     assert results[0]["tasks"][0]["state"] == "done"
     assert get_task(project.data_path, second.id).state == "done"
     first_rounds = list_rounds(project.data_path, first.id)

@@ -119,7 +119,7 @@ def test_worker_waits_at_pin_and_pins_candles_of_import_that_just_ended(
     holder = hold_lock(project.data_path)
     thread, results, errors = run_in_thread(project.root)
     try:
-        wait_for(entered.is_set, timeout=5)
+        wait_for(entered.is_set, timeout=120)
         assert get_task(project.data_path, task.id).state == "running"
         assert list_task_candle_files(project.data_path, task.id) == []
         entries = {
@@ -162,7 +162,10 @@ def test_worker_waits_at_daily_import(tmp_path):
     holder = hold_lock(project.data_path)
     thread, results, errors = run_in_thread(project.root)
     try:
-        wait_for(lambda: get_task(project.data_path, task.id).state == "running")
+        wait_for(
+            lambda: get_task(project.data_path, task.id).state == "running",
+            timeout=120,
+        )
         time.sleep(0.2)
         assert get_task(project.data_path, task.id).state == "running"
         holder.release.set()

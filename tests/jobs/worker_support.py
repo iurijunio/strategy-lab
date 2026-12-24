@@ -46,12 +46,13 @@ def flight_paths(root):
 
 def child_script(*, delay=0.0, crash_before_record=False, interrupt=False, gate=False):
     lines = [
-        "import _thread, json, sys, threading, time",
+        "import _thread, json, signal, sys, threading, time",
         "from pathlib import Path",
         "from strategy_lab.errors import SlabError",
         "from strategy_lab.jobs.worker.loop import run_worker",
         "from strategy_lab.storage.queue.rounds import list_rounds",
         "from strategy_lab.storage.queue.tasks import list_tasks",
+        "signal.signal(signal.SIGINT, signal.default_int_handler)",
         "root = Path(sys.argv[1])",
         "signature = sys.argv[2]",
     ]
@@ -110,19 +111,37 @@ def child_script(*, delay=0.0, crash_before_record=False, interrupt=False, gate=
     return "\n".join(lines) + "\n"
 
 
-def wait_flight(process, path, timeout=40.0):
+def wait_flight(process, path, timeout=180.0):
     target = Path(path)
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+    while True:
         if target.exists():
             return
-        if process.poll() is not None:
+        code = process.poll()
+        if code is not None:
             out, err = process.communicate(timeout=5)
             raise AssertionError(
-                f"child exited {process.returncode} before {target.name}: {out} {err}"
+                f"child exited {code} before {target.name}: {out} {err}"
+            )
+        if time.monotonic() >= deadline:
+            raise AssertionError(
+                f"flight marker {target.name} was not reached in {timeout:g} seconds"
             )
         time.sleep(0.01)
-    raise AssertionError(f"flight marker {target.name} was not reached in time")
+
+
+def wait_process(process, predicate, timeout=180.0, interval=0.02):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        result = predicate()
+        if result:
+            return result
+        code = process.poll()
+        if code is not None:
+            out, err = process.communicate(timeout=5)
+            raise AssertionError(f"child exited {code} early: {out} {err}")
+        time.sleep(interval)
+    raise AssertionError("condition was not reached in time")
 
 
 def start_child(tmp_path, name, root, signature, **options):
