@@ -12,6 +12,7 @@ dependencies = [
     "numba==0.68.1",
     "numpy>=2.0",
     "pydantic>=2.0",
+    "ribs==0.12.2",
     "tzdata>=2024.1",
 ]
 
@@ -29,6 +30,7 @@ packages = ["src/strategy_lab", "src/trading_core"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--import-mode=importlib"]
+pythonpath = ["tests/mining", "tests/importing", "tests/storage"]
 
 [tool.uv]
 python-preference = "managed"

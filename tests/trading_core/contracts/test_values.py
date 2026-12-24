@@ -39,6 +39,39 @@ def declaration():
     )
 
 
+def unbounded_declaration():
+    return Strategy(
+        name="sample_unbounded",
+        label="Rompimento sem teto",
+        params=(
+            ParamSpec(
+                name="period",
+                label="Período",
+                kind="signal",
+                type="int",
+                min=1,
+                max=None,
+                default=1,
+                step=1,
+                step_mode="fixed",
+            ),
+            ParamSpec(
+                name="width",
+                label="Largura",
+                kind="signal",
+                type="float",
+                min=0.0,
+                max=None,
+                default=0.0,
+                step=0.5,
+                step_mode="fixed",
+            ),
+        ),
+        warmup=lambda values: values["period"],
+        signal=lambda *args: args,
+    )
+
+
 def expect_value_error(reason, field, values):
     with pytest.raises(ContractError) as exc:
         resolve_values(declaration(), values)
@@ -138,3 +171,40 @@ def test_non_mapping_rejected():
     assert exc.value.reason == "invalid_values"
     assert exc.value.field is None
     assert exc.value.strategy == "sample_breakout"
+
+
+def test_no_maximum_accepts_values_above_old_ceiling():
+    result = resolve_values(
+        unbounded_declaration(), {"period": 1000000, "width": 1e300}
+    )
+    assert result == (1000000, 1e300)
+    assert type(result[1]) is float
+
+
+def test_no_maximum_accepts_int64_maximum():
+    result = resolve_values(
+        unbounded_declaration(), {"period": (1 << 63) - 1, "width": 0.0}
+    )
+    assert result[0] == (1 << 63) - 1
+
+
+def _expect_unbounded_error(reason, field, values):
+    with pytest.raises(ContractError) as exc:
+        resolve_values(unbounded_declaration(), values)
+    error = exc.value
+    assert error.reason == reason
+    assert error.field == field
+    assert error.strategy == "sample_unbounded"
+    return error
+
+
+def test_no_maximum_still_enforces_minimum_and_finite():
+    _expect_unbounded_error("out_of_range", "period", {"period": 0, "width": 1.0})
+    _expect_unbounded_error("out_of_range", "width", {"period": 1, "width": -0.1})
+    _expect_unbounded_error("not_finite", "width", {"period": 1, "width": float("inf")})
+
+
+def test_int_value_above_int64_rejected_as_out_of_range():
+    assert _expect_unbounded_error(
+        "out_of_range", "period", {"period": (1 << 63) - 1 + 1, "width": 0.0}
+    )

@@ -4,8 +4,8 @@ import pytest
 
 from strategy_lab.errors import SlabError
 from strategy_lab.importing import import_candles
-from strategy_lab.storage.candle_reader import read_all_candles_without_cut
-from strategy_lab.storage.catalog import list_entries
+from strategy_lab.storage.candles.reader import read_all_candles_without_cut
+from strategy_lab.storage.candles.catalog import list_entries
 from trading_core.instruments.model import Instrument
 
 

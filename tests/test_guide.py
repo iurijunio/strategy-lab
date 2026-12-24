@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 
 from strategy_lab.cli.main import _build_parser
-from strategy_lab.config.models import CONFIG_MODELS
-from trading_core.instruments.model import Instrument
+from strategy_lab.config.models import CONFIG_MODELS, InstrumentSheet, StrategyConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = ROOT / "guide" / "commands.md"
@@ -25,18 +24,108 @@ def leaf_commands(parser: ArgumentParser) -> Iterator[str]:
             yield from leaf_commands(child)
 
 
+DYNAMIC_CODE_CALLERS = {
+    (
+        "strategy_lab/platform/file_lock.py",
+        "file_lock",
+        "SlabError",
+        "arg0",
+        "code",
+    ),
+    (
+        "strategy_lab/jobs/state/control.py",
+        "settle_running",
+        "change_state",
+        "failure_code",
+        "failure_code",
+    ),
+    (
+        "strategy_lab/jobs/state/control.py",
+        "finish_failure",
+        "settle_running",
+        "failure_code",
+        "code",
+    ),
+    (
+        "strategy_lab/jobs/worker/runner.py",
+        "run_task",
+        "finish_failure",
+        "arg2",
+        "exc.code",
+    ),
+    (
+        "strategy_lab/mining/files/results_sql.py",
+        "load_round_into_results",
+        "SlabError",
+        "arg0",
+        "exc.code",
+    ),
+}
+POSITIONAL_CODE_ARGS = {"file_lock": 1, "finish_failure": 2}
+KEYWORD_CODE_ARGS = {
+    "file_lock": {"code"},
+    "finish_failure": {"code"},
+    "change_state": {"failure_code"},
+    "settle_running": {"failure_code"},
+}
+
+
+class _ErrorCodeScanner(ast.NodeVisitor):
+    def __init__(self, relative: str, codes: set[str]):
+        self.relative = relative
+        self.codes = codes
+        self.functions: list[str] = []
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self.functions.append(node.name)
+        self.generic_visit(node)
+        self.functions.pop()
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if isinstance(node.func, ast.Name):
+            name = node.func.id
+            enclosing = self.functions[-1] if self.functions else None
+            if name == "SlabError" and node.args:
+                self._check(node, name, "arg0", node.args[0], enclosing)
+            index = POSITIONAL_CODE_ARGS.get(name)
+            if index is not None and len(node.args) > index:
+                self._check(node, name, f"arg{index}", node.args[index], enclosing)
+            allowed = KEYWORD_CODE_ARGS.get(name, set())
+            for keyword in node.keywords:
+                if keyword.arg in allowed:
+                    self._check(node, name, keyword.arg, keyword.value, enclosing)
+        self.generic_visit(node)
+
+    def _check(self, node, call, kind, value, enclosing) -> None:
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            self.codes.add(value.value)
+            return
+        key = (self.relative, enclosing, call, kind, ast.unparse(value))
+        if key not in DYNAMIC_CODE_CALLERS:
+            raise AssertionError(
+                f"{self.relative}:{node.lineno}: {call} {kind} "
+                f"{ast.unparse(value)} cannot be verified against the guide"
+            )
+
+
 def error_codes(source: Path) -> set[str]:
-    codes = set()
+    codes: set[str] = set()
     for path in source.rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id == "SlabError"
-            ):
-                code = node.args[0]
-                assert isinstance(code, ast.Constant), f"{path}:{node.lineno}"
-                codes.add(code.value)
+        relative = path.relative_to(source).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name == "file_lock":
+                positional = node.args.args[-len(node.args.defaults) :]
+                pairs = list(zip(positional, node.args.defaults))
+                pairs += list(zip(node.args.kwonlyargs, node.args.kw_defaults))
+                for name, default in pairs:
+                    if (
+                        name.arg == "code"
+                        and isinstance(default, ast.Constant)
+                        and isinstance(default.value, str)
+                    ):
+                        codes.add(default.value)
+        _ErrorCodeScanner(relative, codes).visit(tree)
     return codes
 
 
@@ -45,6 +134,58 @@ def test_every_command_is_documented():
     commands = set(leaf_commands(_build_parser()))
     assert "slab doctor" in commands
     assert {c for c in commands if not re.search(rf"`{c}[ `]", text)} == set()
+
+
+def test_configuration_guide_states_binary_megabyte():
+    text = CONFIGURATION.read_text(encoding="utf-8")
+    assert "1024 * 1024" in text
+
+
+def test_error_codes_requires_dynamic_codes_to_be_listed(tmp_path):
+    source = tmp_path / "src"
+    path = source / "app.py"
+    path.parent.mkdir()
+    path.write_text(
+        "def run(code):\n    raise SlabError(code, 'message', 'hint')\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="cannot be verified"):
+        error_codes(source)
+
+
+def test_error_codes_collects_finish_failure_positional_code(tmp_path):
+    source = tmp_path / "src"
+    path = source / "app.py"
+    path.parent.mkdir()
+    path.write_text(
+        "def run(data, task):\n"
+        "    return finish_failure(data, task, 'made_up', 'message')\n",
+        encoding="utf-8",
+    )
+    assert "made_up" in error_codes(source)
+
+
+def test_error_codes_collects_file_lock_positional_code(tmp_path):
+    source = tmp_path / "src"
+    path = source / "app.py"
+    path.parent.mkdir()
+    path.write_text(
+        "def run(lock):\n    with file_lock(lock, 'made_up'):\n        pass\n",
+        encoding="utf-8",
+    )
+    assert "made_up" in error_codes(source)
+
+
+def test_error_codes_checks_enclosing_function_for_dynamic_codes(tmp_path):
+    source = tmp_path / "src"
+    path = source / "strategy_lab" / "platform" / "file_lock.py"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "def other(code):\n    raise SlabError(code, 'message', 'hint')\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="cannot be verified"):
+        error_codes(source)
 
 
 def test_error_codes_match_the_guide():
@@ -57,7 +198,8 @@ def test_error_codes_match_the_guide():
     ("name", "model"),
     [
         *[(name, CONFIG_MODELS[name]) for name in sorted(CONFIG_MODELS)],
-        ("instruments/<name>", Instrument),
+        ("instruments/<name>", InstrumentSheet),
+        ("strategies/<name>", StrategyConfig),
     ],
 )
 def test_configuration_fields_match_the_guide(name, model):

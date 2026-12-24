@@ -72,6 +72,8 @@ def compute_signals(strategy, values, bars, minutes, instrument):
             return Signals(zero, zero.copy(), zero.copy(), zero.copy())
         return Signals(zero, zero.copy())
     grouped, last = resample(ts, open_, high, low, close, volume, minutes)
+    for name in ("open", "high", "low", "close", "volume"):
+        grouped[name].flags.writeable = False
     tick = instrument.tick_in_stored_units
     point = int(instrument.price_scale)
     result = strategy.signal(

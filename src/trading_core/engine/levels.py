@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import numpy as np
 
 from trading_core.contracts.errors import ContractError
@@ -22,7 +24,14 @@ def check_product(left: int, right: int, field: str) -> int:
 def points_level(points, price_scale):
     if points == 0:
         return 0
-    return check_int64(int(points) * int(price_scale), "stop_points")
+    stored = Decimal(str(points)) * int(price_scale)
+    if stored != stored.to_integral_value():
+        raise ContractError(
+            "stop_not_on_tick",
+            "stop_points must be a whole number of stored price units",
+            field="stop_points",
+        )
+    return check_int64(int(stored), "stop_points")
 
 
 def _checked_levels(levels, field):

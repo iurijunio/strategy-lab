@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+from strategy_lab.config.names import is_valid_name
 from strategy_lab.config.paths import (
     CONFIGS_DIR,
     DEFAULTS_DIR,
@@ -19,7 +20,7 @@ def is_instrument_config(name: str) -> bool:
 
 
 def is_valid_instrument_name(name: str) -> bool:
-    return _NAME.fullmatch(name) is not None
+    return is_valid_name(name)
 
 
 def instrument_name(config_name: str) -> str:

@@ -10,8 +10,8 @@ PARAMS = (
         label="Período do canal",
         kind="signal",
         type="int",
-        min=3,
-        max=400,
+        min=1,
+        max=None,
         default=20,
         step=1,
         step_mode="fixed",
@@ -22,7 +22,7 @@ PARAMS = (
         kind="signal",
         type="int",
         min=0,
-        max=40,
+        max=None,
         default=1,
         step=1,
         step_mode="fixed",
@@ -33,7 +33,7 @@ PARAMS = (
         kind="signal",
         type="int",
         min=0,
-        max=3000,
+        max=None,
         default=0,
         step=50,
         step_mode="fixed",
@@ -69,8 +69,12 @@ def signal(
     max_tail = 0
     min_head = 0
     min_tail = 0
-    offset = offset_ticks * tick
-    minimum = min_width_points * point
+    limit = (1 << 63) - 1
+    bottom_limit = -(1 << 63)
+    offset_overflow = offset_ticks > limit // tick
+    width_overflow = min_width_points > limit // point
+    offset = limit if offset_overflow else offset_ticks * tick
+    minimum = limit if width_overflow else min_width_points * point
     previous_long = False
     previous_short = False
     for index in range(size):
@@ -98,9 +102,14 @@ def signal(
             continue
         top = high[max_queue[max_head]]
         bottom = low[min_queue[min_head]]
-        valid = (top - bottom) >= minimum
-        cond_long = valid and close[index] > top + offset
-        cond_short = valid and close[index] < bottom - offset
+        valid = not width_overflow and (top - bottom) >= minimum
+        cond_long = False
+        cond_short = False
+        if valid and not offset_overflow:
+            if top <= limit - offset:
+                cond_long = close[index] > top + offset
+            if bottom >= bottom_limit + offset:
+                cond_short = close[index] < bottom - offset
         long_[index] = cond_long and not previous_long
         short[index] = cond_short and not previous_short
         previous_long = cond_long

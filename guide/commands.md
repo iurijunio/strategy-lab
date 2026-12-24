@@ -11,7 +11,7 @@ Run every command from the project folder with `uv run`, for example `uv run sla
 A failure always has `code`, `message` and `hint`. It also has `file`, `field` and `line` when they apply:
 
 ```json
-{"code": "config_unknown_field", "message": "Unknown field 'cores' in 'configs/device.json'.", "hint": "Allowed fields: max_parallel_jobs, max_memory_mb, data_path.", "file": "configs/device.json", "field": "cores"}
+{"code": "config_unknown_field", "message": "Unknown field 'threads' in 'configs/device.json'.", "hint": "Allowed fields: max_parallel_jobs, max_memory_mb, data_path, cores, signal_cache_mb.", "file": "configs/device.json", "field": "threads"}
 ```
 
 Decide by `code`, which is stable. The text of `message` and `hint` may change.
@@ -26,15 +26,59 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab config reset <name> <field>` | returns one value to factory |
 | `slab config reset <name>` | deletes the user file, so everything returns to factory |
 | `slab config schema <name>` | shows the JSON Schema of the file |
-| `slab doctor` | checks SQLite, the data folder and safe concurrent writing on this device |
+| `slab config create strategies/<strategy> --instrument <asset> --from <asset>` | copies the origin ranges into the user file for a new asset and warns that values in points need review |
+| `slab doctor` | creates `configs/device.json` when missing, checks SQLite, the data folder and safe concurrent writing, and shows the device hardware and values in use |
 | `slab candles import <instrument>` | imports the missing source candles and reports how many were added or corrected |
 | `slab candles list` | shows, per instrument, candle count, first and last candle, holdout months, cut date and any error |
 | `slab candles verify <instrument>` | rereads every stored file under the import lock and checks count and signature |
 | `slab candles delete <instrument>` | deletes the stored candles of one instrument from the project; the source never changes |
+| `slab search plan <strategy> <instrument>` | shows search rounds, their options and combination counts without running |
+| `slab search start <strategy> <instrument>` | checks strategy, instrument, configuration and plan, then queues a search task |
+| `slab search results <task>` | shows the final list in pages; `--text` prints a table |
+| `slab search export <task> <file>` | writes the final list as CSV, one round or all |
+| `slab jobs list` | lists tasks in queue order with rounds and progress; `--text` prints a table |
+| `slab jobs show <task>` | shows one task, its rounds and progress; `--text` prints a table |
+| `slab jobs pause <task>` | pauses a queued task or asks a running task to pause |
+| `slab jobs resume <task>` | resumes a paused or failed task from its last finished round |
+| `slab jobs cancel <task>` | cancels a queued or paused task or asks a running task to cancel |
+| `slab jobs wait <task>` | waits until the task is done, failed, cancelled or paused |
+| `slab jobs delete <task>` | deletes a task, its pins and its result folder; attempts stay |
+| `slab attempts list` | lists attempt rows in pages with filters and totals |
+| `slab attempts delete` | deletes attempt rows by id or filter after `--yes` confirmation |
+| `slab worker` | runs queued tasks on this device, one worker per device, until the queue is empty |
+
+## Config
+
+Configuration names include `device`, `import`, `search`, `instruments/<name>` and `strategies/<name>`. `set` and `reset` accept a dotted path for nested values; lists and ranges are written as JSON. A range is replaced whole, other keys merge, and resetting a key returns it to factory.
+
+- `slab config set strategies/channel_breakout instruments.win.channel_period.M1 '{"from":5,"to":2000,"step":"10%","test_zero":false}'`
+- `slab config reset strategies/channel_breakout instruments.win.channel_period.M1`
+- `slab config set instruments/win timeframes '["M1","M5"]'`
+
+`slab config create strategies/<strategy> --instrument <asset> --from <origin>` refuses an asset without a sheet (`instrument_not_found`), an origin without ranges (`config_invalid_value`) and a destination that already has ranges (`config_invalid_value`). Success adds a `warning` field to the answer:
+
+```json
+{"name": "strategies/channel_breakout", "fields": {"instruments": {"value": {"alpha": {"size": {"default": {"from": 5, "to": 400, "step": "10%", "test_zero": false}}}}}}, "warning": "Ranges in points come from the origin instrument and need review for the new instrument."}
+```
+
+## Doctor
+
+`slab doctor` creates `configs/device.json` when it is missing and checks SQLite, the data folder and safe concurrent writing. The answer shows:
+
+- `available_cores`: cores available to the process.
+- `total_memory_mb`: total RAM in megabytes, where 1 MB means `1024 * 1024` bytes.
+- `device_created`: `true` only when this run created `configs/device.json`.
+- `device`: every field of `device` in use, with `value` and `origin` (`user` or `factory`).
+
+```json
+{"status": "ok", "python": "3.13.18", "sqlite": "3.55.0", "data_path": "C:/project/data", "wal": "ok", "available_cores": 8, "total_memory_mb": 16384, "device_created": true, "device": {"max_parallel_jobs": {"value": 1, "origin": "factory"}, "max_memory_mb": {"value": 4096, "origin": "user"}, "data_path": {"value": "data", "origin": "factory"}, "cores": {"value": 5, "origin": "user"}, "signal_cache_mb": {"value": 128, "origin": "factory"}}}
+```
+
+An existing `configs/device.json` is never changed by `slab doctor`, byte for byte, even when it is broken, empty or partial. A broken file still fails with its configuration error.
 
 ## Candles
 
-`slab candles import <instrument>` reads the instrument sheet, `import` and `device` configurations. A relative `source_path` starts at the project root. `--all` reads every source year again instead of only recent months. Source candles that vanished from months older than the reread window are noticed only with `--all`. The import is refused with `device_clock_behind` when the device clock is behind the stored candles: when the last stored day is today or later. Timestamps are in the stored clock, as `YYYY-MM-DDTHH:MM:SS`.
+`slab candles import <instrument>` reads the instrument sheet, `import` and `device` configurations. A relative `source_path` starts at the project root. `--all` reads every source year again instead of only recent months. Source candles that vanished from months older than the reread window are noticed only with `--all`. When a task pins an old candle version, the import keeps that file and still writes a new version for the month. The import is refused with `device_clock_behind` when the device clock is behind the stored candles: when the last stored day is today or later. Timestamps are in the stored clock, as `YYYY-MM-DDTHH:MM:SS`.
 
 ```json
 {"instrument": "alpha", "added": 3, "corrected": 0, "months_written": ["2024-01", "2024-02"], "total": 3, "first_candle": "2024-01-10T09:00:00", "last_candle": "2024-02-15T10:10:00"}
@@ -52,10 +96,113 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 {"status": "ok", "instrument": "alpha", "count": 3, "months": 2, "first_candle": "2024-01-10T09:00:00", "last_candle": "2024-02-15T10:10:00", "signature": "1562579948e9e04f62314536d683a3875042794aceb09e0fa6538841c3ceb711"}
 ```
 
-`slab candles delete <instrument>` holds the import lock, removes the catalog rows in one transaction, then removes `data_path/candles/<instrument>`. It works with damaged or missing files and with a broken or missing sheet. Nothing stored gives `candles_not_found`. A file that cannot be removed gives `internal_error` naming the folder, and running delete again finishes the job. Links are never followed out of the data folder, and source files are never touched.
+`slab candles delete <instrument>` holds the import lock, removes the catalog rows in one transaction, then removes `data_path/candles/<instrument>`. It works with damaged or missing files and with a broken or missing sheet. Nothing stored gives `candles_not_found`. When any task pins a candle file of the instrument, in any task state, the command changes nothing and fails with `candles_in_use`, listing the task ids; delete those tasks first. A file that cannot be removed gives `internal_error` naming the folder, and running delete again finishes the job. Links are never followed out of the data folder, and source files are never touched.
 
 ```json
 {"instrument": "alpha", "deleted_candles": 3, "deleted_months": 2}
+```
+
+## Search
+
+`slab search plan <strategy> <instrument>` checks the strategy, search and instrument configurations, builds every round and counts its combinations. It needs no stored candles and only informs: the combination count never blocks a search.
+
+A round fixes timeframe, direction, stop type, target type and exit mode. `removed` lists combinations blocked by option locks, each with its reason and how many rounds it removed. Every round shows the allowed values of each gene in order: strategy parameters, `stop`, `target` and `window_start`.
+
+```json
+{"strategy": "channel_breakout", "instrument": "win", "total_rounds": 182, "total_combinations": 1961511552, "rounds": [{"key": "M1:long:points:stop_multiple:opposite_signal", "timeframe": "M1", "direction": "long", "stop_type": "points", "target_type": "stop_multiple", "exit_mode": "opposite_signal", "options": {"channel_period": [5, 6], "offset_ticks": [0, 1], "min_width_points": [0, 150], "stop": [100, 125], "target": [0.5, 1.0], "window_start": ["09:00", "09:30"]}, "combinations": 18802368}], "removed": [{"combination": {"direction": "long", "exit_mode": "reverse"}, "reason": "Exit mode 'reverse' requires direction 'both'.", "rounds_removed": 26}], "warnings": []}
+```
+
+A configuration problem returns `config_invalid_value` with the `file`, `field` and a hint. A missing instrument sheet returns `instrument_not_found`; a missing strategy returns `strategy_not_found`. The plan also refuses `last_entry_time` less than one step after `first_entry_time`, `forced_close_time` earlier than `last_entry_time`, and `min_weekdays` above the instrument `trading_days` count. When `last_entry_time` or `forced_close_time` is off the `time_step_minutes` grid from `first_entry_time`, the plan rounds it down and returns `warnings` naming the field, the configured time, the effective time and the step; `slab search start` returns the same `warnings`.
+
+## Search tasks
+
+`slab search start <strategy> <instrument>` checks the strategy, instrument, search and strategy configurations and builds the plan before storing anything. It writes only the queued task row: the configuration copy, code signature, pinned candles and plan come from the first worker start. A second request for the same pair is a new task id, starting from zero. The answer has the task id and says `slab worker` runs it.
+
+```json
+{"status": "ok", "id": 1, "strategy": "channel_breakout", "instrument": "win", "state": "queued", "total_rounds": 182, "warnings": [], "run": "slab worker", "message": "Task queued; run 'slab worker' to execute it."}
+```
+
+`slab search results <task>` reads the rounded final lists from finished round files. It works as soon as one round is finished and says how many rounds are finished out of the total. The list is ordered by median FR descending, then round number, then line order inside the round, so pages never repeat or skip a line. Options: `--round <n>` filters one finished round, `--sweep` keeps only lines marked for the sweep, `--page <n>` (default 1), `--page-size <n>` (default 20). The default answer is JSON; `--text` prints a table sized to the terminal, with narrow terminals using key/value rows. Errors stay JSON on stderr with `--text`.
+
+Each line has `round`, `round_key`, `parameters`, `stop`, `target`, `window` (`start`, `end`, `close` as `HH:MM`), `weekdays`, `trades`, `net` (net profit), `drawdown`, `best_fr`, `median_fr`, `members`, `good_marker`, `to_scan` and `reason`.
+
+```json
+{"status": "ok", "task_id": 1, "strategy": "channel_breakout", "instrument": "win", "rounds_finished": 2, "rounds_total": 2, "round": null, "sweep_only": false, "total_lines": 1, "page": 1, "page_size": 20, "total_pages": 1, "lines": [{"round": 1, "round_key": "M1:long:points:stop_multiple:no_signal_exit", "parameters": {"channel_period": 5}, "stop": 100, "target": 2.0, "window": {"start": "09:00", "end": "10:30", "close": "10:30"}, "weekdays": ["mon", "tue", "wed", "thu", "fri"], "trades": 520, "net": 45.0, "drawdown": 10.0, "best_fr": 4.5, "median_fr": 4.5, "members": 1, "good_marker": false, "to_scan": false, "reason": "best_fr_below_seed_min"}]}
+```
+
+A missing, damaged or unsupported round file fails with `round_file_not_found`, `round_file_corrupted` or `round_format_unsupported`; the message and fields name the round number and key (`round` and `round_key` in the error JSON). A query or export that runs out of memory fails with `query_memory_limit`, naming the round when known. An unfinished `--round` fails with `round_not_finished`.
+
+`slab search export <task> <file>` writes the same lines, order and filters as `results` with `--round` and `--sweep`. It checks the task and the round selection before the destination, and checks the destination before reading any round file or writing anything. It streams to a temporary file in the destination folder, syncs and replaces the destination. An existing file is refused with `export_file_exists`; `--replace` overwrites it. Write failures give `export_failed`. A destination inside `data_path` (also by `..`, a link or a junction, with any letter case) is refused with `export_failed`, with or without `--replace`. A directory destination and a missing parent folder are also refused with `export_failed`; the parent folder is never created. UTF-8, `\n` line endings, `.` decimal separator, full precision numbers. CSV columns: `round, round_key, median_fr, best_fr, parameters, stop, target, window_start, window_end, window_close, weekdays, trades, net, drawdown, members, good_marker, to_scan, reason`. `parameters` is compact JSON; `weekdays` uses `;`; booleans are `true`/`false`; a missing reason is empty. An export interrupted by a killed process may leave a hidden `.tmp` file in the destination folder; it is not cleaned automatically.
+
+```json
+{"status": "ok", "task_id": 1, "strategy": "channel_breakout", "instrument": "win", "file": "list.csv", "lines": 1, "round": null, "sweep_only": false, "replaced": false, "rounds_finished": 2, "rounds_total": 2}
+```
+
+## Jobs
+
+`slab jobs list` answers every task in id order with its rounds and progress; `slab jobs show <task>` adds the round rows. Both accept `--text` for a terminal table; errors stay JSON. A fresh project with no task answers an empty list without creating the database. `slab jobs list`, `show`, `pause`, `cancel`, `resume`, `wait` and `delete` first recover a task left `running` without a live worker: it is marked `failed` (`worker_crashed`, or `cancelled` when a cancel was pending); a live worker is not disturbed. Other commands do not recover tasks, except `slab worker`, which recovers when it opens. A running round reports its stored progress (`current_round`, `current_tests`, `find_count`); a finished round is listed under `rounds`. A stored round in state `running` is shown as `running` only while the task itself is `running`; for a cancelled, failed, paused, done or queued task it is shown as `interrupted`, with its partial tests and finds kept in the round entry. For a task that is not `running`, `current_round`, `current_tests` and `find_count` are `null` (shown as `-` in `--text`).
+
+The round entry and summary give `end_reason`: `limit`, `no_new_find`, `every_combination_tested` or `only_repeats`.
+
+```json
+{"tasks": [{"id": 1, "type": "search", "strategy": "channel_breakout", "instrument": "win", "state": "queued", "pending_request": null, "created_at": "2026-12-23T10:00:00+00:00", "started_at": null, "finished_at": null, "failure_code": null, "failure_message": null, "total_rounds": 182, "result_folder": null, "rounds_done": 0, "current_round": null, "current_tests": null, "find_count": null}]}
+```
+
+```json
+{"status": "ok", "id": 1, "type": "search", "strategy": "channel_breakout", "instrument": "win", "state": "done", "pending_request": null, "created_at": "2026-12-23T10:00:00+00:00", "started_at": "2026-12-23T10:00:01+00:00", "finished_at": "2026-12-23T10:05:00+00:00", "failure_code": null, "failure_message": null, "total_rounds": 1, "result_folder": "tasks/1", "rounds_done": 1, "current_round": null, "current_tests": null, "find_count": null, "rounds": [{"round_number": 1, "round_key": "M1:long:points:stop_multiple:no_signal_exit", "state": "done", "started_at": "2026-12-23T10:00:01+00:00", "finished_at": "2026-12-23T10:05:00+00:00", "tests": 6, "find_count": 0, "end_reason": "limit", "elapsed_seconds": 2.5, "summary": {"round_key": "M1:long:points:stop_multiple:no_signal_exit", "end_reason": "limit", "tests": 6, "discarded_tests": 0, "tests_with_good_region": 0, "good_region_count": 0, "stored_region_count": 0, "lines": 0, "lines_to_scan": 0, "elapsed_seconds": 2.5, "last_find_test": null, "find_count": 0, "regions_evaluated": 30, "tests_without_acceptable_region": 6, "sharpe_count": 0, "sharpe_mean": null, "sharpe_variance": null, "sharpe_best": null}}]}
+```
+
+`slab jobs pause <task>` pauses a `queued` task at once and records a pause request on a `running` task (`pending: true`). A `running` task that already has a cancel pending fails with `task_state_invalid` saying a cancel is pending; the cancel stays. `slab jobs cancel <task>` cancels `queued` and `paused` tasks at once and records a cancel request on a `running` task. If the state changes between read and write, the command retries on the new state. Other states fail with `task_state_invalid` and the current state in the message and `state` field. The answer is:
+
+```json
+{"status": "ok", "id": 1, "state": "running", "pending": true, "pending_request": "cancel"}
+```
+
+`slab jobs resume <task>` queues a paused or failed task, keeping finished rounds; it fails with `code_changed` when the code differs from the task's first start and with `task_state_invalid` otherwise. `slab jobs wait <task>` returns with the state `done`, `failed`, `cancelled` or `paused` and exit code 0. `--timeout` is a non-negative number of seconds; timeout and negative time fail with `wait_timeout` and `usage_error`. A queued task keeps waiting; after 5 continuous seconds with no live worker, it writes one notice on stderr (`Task N is queued and no worker has taken the queue yet. Run 'slab worker' if you have not started it.`). A live worker or the task leaving `queued` restarts that count, and the notice is printed at most once. A `--timeout` shorter than 5 seconds fails with `wait_timeout` and says that no worker has taken the queue yet when that is the case. A worker crash ends the wait as `failed`.
+
+```json
+{"status": "ok", "id": 1, "state": "done", "pending_request": null, "failure_code": null, "failure_message": null}
+```
+
+`slab jobs delete <task>` deletes the task row, its candle pins and its result folder and returns:
+
+```json
+{"status": "ok", "id": 1, "deleted": true, "folder_removed": true, "attempts_kept": true}
+```
+
+The refusal for a `running` task is part of the same SQL statement that deletes, so a worker starting the task cannot leave missing results; it fails with `task_state_invalid` and `state: "running"`. Only the folder `tasks/<task-id>` inside `data_path` is removed; `..`, absolute paths, other task ids and links are refused or unlinked without following them. The task id is recorded in the same transaction that deletes the row, in `pending_task_folders`, only when the task has `result_folder` set; a task that never started never records a folder to remove, so losing the database and deleting a new task 1 keeps an existing old `data/tasks/1`. The row is deleted before the folder; worker start and later deletes only try recorded ids and clear the record once the folder is gone. A crash or locked file leaves the folder and its record for a later sweep. Folders never recorded, plain files, and folders seen with a missing, empty, recreated or corrupt database are never removed. Attempt rows stay after task deletion.
+
+## Attempts
+
+`slab attempts list` pages attempt rows in id order with filters `--strategy`, `--instrument`, `--page` (default 1) and `--page-size` (default 20), plus matching `totals` across all pages (`tests`, `regions_evaluated`, `tests_without_acceptable_region`, `sharpe_count`). A fresh project answers an empty list without creating the database.
+
+```json
+{"attempts": [{"id": 1, "strategy": "channel_breakout", "instrument": "win", "attempt_date": "2026-12-23", "task_id": 1, "round_number": 1, "type": "search", "tests": 6, "regions_evaluated": 30, "tests_without_acceptable_region": 6, "sharpe_count": 0, "sharpe_mean": null, "sharpe_variance": null, "sharpe_best": null}], "total": 1, "total_pages": 1, "page": 1, "page_size": 20, "strategy": null, "instrument": null, "totals": {"tests": 6, "regions_evaluated": 30, "tests_without_acceptable_region": 6, "sharpe_count": 0}}
+```
+
+`slab attempts delete` needs `--id` or a filter (`--strategy`, `--instrument`); without any selection it fails with `usage_error`. Without `--yes` it deletes nothing and fails with `confirmation_required`, `count` and `effect` (later statistics underestimate how many attempts were made). With `--yes` it deletes the matching rows and answers:
+
+```json
+{"status": "ok", "deleted": 1, "effect": "Later statistics will underestimate how many attempts were made."}
+```
+
+A deleted attempt row never returns, including after resuming the task: finished rounds are not run again and the attempt is written only when a round finishes.
+
+## Worker
+
+`slab worker` runs queued tasks in arrival order until the queue is empty and nothing is running. New tasks queued while it runs are taken too. It holds `worker.lock` inside `data_path`; a second worker on the same data folder is refused with `worker_running`. A short retry covers a brief holder. When it opens, it moves tasks left `running` by a dead worker to `failed` (`worker_crashed`), or to `cancelled` when a cancel was pending, removes recorded pending task folders and round temporary files, and removes `slab-duckdb-*` folders directly inside the system temp folder whose last change is over 7 days old (links are never followed and failures are ignored). Those recovered tasks are listed in the answer under `recovered`, each with `id`, `state` (`failed` or `cancelled`) and `failure_code`; `recovered` is empty when there were none.
+
+- Only when stderr is a terminal, it draws one block updated in place: task, strategy, instrument, state, result folder and size, memory used against `max_memory_mb`, current and total rounds, elapsed time and estimate, tests against the ceiling, new finds with the minimum FR, last rounds and warnings. Elapsed and estimate sum finished round times, so a pause does not count; without a finished round the estimate says `not available yet`.
+- The answer on stdout is JSON. Warnings from failed imports and from rounded `last_entry_time` or `forced_close_time` appear there and on the screen, also when a task is resumed. Without stored candles, the failed import fails the task.
+- The first start of a task imports candles if not yet imported on the instrument's local day, checks the strategy, pins candles and cut, then saves the configuration copy, code signature, total rounds and result folder. A warning from a failed import goes on and the search uses stored candles. The import day is recorded in `data_path/import_days/<instrument>.txt`.
+- While the import lock is held, the daily import and the pin wait up to 5 minutes and then the task fails with `import_running`. Pause, cancel and Ctrl+C are answered during the wait, and other running tasks keep running. Tasks waiting for their preparation turn are blocked while one preparation runs; pause, cancel and Ctrl+C are answered during that wait too.
+- After pinning, a task fails with `source_invalid` when its pinned candles have a different `price_scale`, `timezone` or `clock_offset_minutes` from the instrument sheet, naming the fields and both values. A changed `tick_size` is allowed. The failed task keeps its pins, so delete the task, delete the stored candles and import again.
+- A round is recorded only after its two files and the SQLite record. Resuming a paused or failed task keeps finished rounds and redoes only the interrupted one; there is no new import or configuration.
+- A task above `max_memory_mb` makes the task started last fail with `memory_limit` and release its memory. If the process is still above with nothing running, the worker stops with `memory_limit` and leaves queued tasks queued.
+- Ctrl+C stops coordinators at the next batch, fails running tasks with `worker_interrupted` and leaves no partial file.
+
+```json
+{"status": "ok", "tasks": [{"id": 1, "state": "done", "failure_code": null, "failure_message": null}], "warnings": [{"task_id": 1, "code": "source_not_found", "message": "Source folder was not found."}], "recovered": []}
 ```
 
 ## Error codes
@@ -69,17 +216,38 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `config_duplicate_field` | the same field appears twice | keep only one |
 | `config_invalid_value` | wrong type or out of range | run `slab config schema <name>` for the accepted values |
 | `instrument_not_found` | no factory or user sheet exists for that instrument | run `slab config list`; create `configs/instruments/<name>.json` with every field |
+| `strategy_not_found` | no strategy module or factory configuration exists for that strategy | check the strategy name and that its module exists in `trading_core.strategies` |
+| `strategy_invalid` | the strategy declares a parameter with a name reserved for search genes, or its signal fails the nopython, nogil, no parallel, no fastmath, no disk cache, no Python callbacks check | rename the parameter so it does not use `stop`, `target` or `window_start`, or fix the signal to pass that check |
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |
-| `wal_unavailable` | the data folder does not support safe concurrent writing | move `data_path` to a local disk; on Android, to the Linux home |
+| `wal_unavailable` | the data folder does not support safe concurrent writing, or the database stayed locked for too long | move `data_path` to a local disk; on Android, to the Linux home; close other programs using the database |
 | `data_path_unusable` | the data folder cannot be created or written, or a stored candle folder is a link | fix the permission, change `data_path`, or remove the link and import again |
-| `import_running` | another import is running on this device | wait for it to finish and run the command again |
+| `device_config_busy` | another process held the device configuration lock too long | wait for it to finish and run the command again |
+| `import_running` | another import is running on this device; a search task waits up to 5 minutes for it | wait for it to finish and run the command again |
 | `device_clock_behind` | the device date is on or before the last stored candle day | fix the device date and time, or, if the candles were imported with a wrong clock, delete them and import again |
 | `source_not_found` | the source path, instrument folder or Parquet files were not found | check `source_path` in `configs/import.json` and the source files |
 | `source_busy` | the source was being updated or changed during the copy | wait for the source update to finish and import again |
-| `source_invalid` | source files or candles are invalid, or stored candles use other instrument settings | fix the source candles; if settings changed, delete the stored candles and import again |
+| `source_invalid` | source files or candles are invalid, or stored or pinned candles use other instrument settings | fix the source candles; if settings changed, delete the tasks that use the candles, delete the stored candles and import again |
 | `source_missing_candles` | the source no longer contains stored candles inside the import window | restore the missing source candles before importing again |
 | `candles_not_found` | no stored candles exist for that instrument | import the candles for the instrument first |
 | `candles_corrupted` | a stored candle file is missing, unreadable or differs from the catalog | delete the stored candle files and import the candles again |
+| `candles_in_use` | one or more tasks pin candles of this instrument | delete the listed tasks first and run the command again |
 | `holdout_unavailable` | stored history does not reach before the holdout cut | import older candles or use fewer holdout months |
 | `schema_unsupported` | the database was created by a newer version of the program | use the newer version of the program and do not delete the database |
+| `schema_invalid` | the database file is damaged, has a negative version or misses a table of its version | restore the database from a backup, or move the damaged file aside and import the candles again |
+| `task_not_found` | no task exists with that id | list the jobs and use an existing task id |
+| `round_file_not_found` | a stored round file is missing | run the round again to store its files |
+| `round_file_corrupted` | a stored round file is truncated, foreign or has the wrong layout | delete the round files and run the round again |
+| `round_format_unsupported` | the stored round uses another format version | use the program version that wrote the round |
+| `worker_running` | another worker holds `worker.lock` for this data folder | wait for it to finish and run `slab worker` again |
+| `worker_crashed` | a task was left running when its worker process ended | resume the task to redo only the interrupted round |
+| `worker_interrupted` | the worker was stopped by Ctrl+C | start the worker again and resume the failed task |
+| `code_changed` | the code signature differs from the one saved when the task started | start a new task; results from different code versions are not mixed |
+| `task_state_invalid` | the task is not in a state that allows the action | wait for it to finish or choose a paused or failed task |
+| `query_memory_limit` | the results or export query ran out of memory | close other programs, narrow the query with `--round` or `--sweep`, or free space in the system temp folder |
+| `memory_limit` | process memory passed `max_memory_mb` | raise `max_memory_mb` in `configs/device.json` or run fewer tasks |
+| `wait_timeout` | `slab jobs wait --timeout` finished before the task stopped; for a queued task with no worker, the hint says no worker has taken the queue yet | start `slab worker` or increase `--timeout` |
+| `round_not_finished` | the requested `--round` has not finished yet | wait for the round or omit `--round` |
+| `confirmation_required` | `slab attempts delete` was called without `--yes`; nothing was deleted | repeat the same command with `--yes`; `count` and `effect` describe the deletion |
+| `export_file_exists` | `slab search export` destination already exists | choose another file or pass `--replace` |
+| `export_failed` | the CSV destination could not be written | check that the destination folder exists and is writable |
 | `internal_error` | unexpected failure | report the command and the full answer |

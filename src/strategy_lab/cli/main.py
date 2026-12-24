@@ -3,26 +3,18 @@ import sys
 from argparse import ArgumentParser
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, NoReturn, TextIO
+from typing import Any, TextIO
 
+from strategy_lab.cli.attempts_command import run_attempts
 from strategy_lab.cli.candles_command import run_candles
 from strategy_lab.cli.config_commands import run_config
 from strategy_lab.cli.doctor_command import run_doctor
+from strategy_lab.cli.jobs_command import run_jobs
+from strategy_lab.cli.parser import _UsageError, build_parser
+from strategy_lab.cli.search_command import run_search
+from strategy_lab.cli.worker_command import run_worker_command
 from strategy_lab.config.paths import project_root
 from strategy_lab.errors import SlabError
-
-
-class _UsageError(Exception):
-    pass
-
-
-class _Parser(ArgumentParser):
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        kwargs["allow_abbrev"] = False
-        super().__init__(*args, **kwargs)
-
-    def error(self, message: str) -> NoReturn:
-        raise _UsageError(message)
 
 
 def main(argv: Sequence[str] | None = None, root: Path | None = None) -> int:
@@ -41,111 +33,24 @@ def main(argv: Sequence[str] | None = None, root: Path | None = None) -> int:
         return _emit_error(exc)
     except Exception as exc:
         return _emit_error(_internal_error(exc))
+    if payload is None:
+        return 0
     _write_json(sys.stdout, payload)
     return 0
 
 
 def _build_parser() -> ArgumentParser:
-    parser = _Parser(
-        prog="slab",
-        description="Day trade strategy mining and validation platform.",
+    return build_parser(
+        {
+            "config": run_config,
+            "doctor": run_doctor,
+            "candles": run_candles,
+            "search": run_search,
+            "jobs": run_jobs,
+            "attempts": run_attempts,
+            "worker": run_worker_command,
+        }
     )
-    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
-    config = commands.add_parser(
-        "config",
-        help="Manage configuration files.",
-        description="Show, change and reset configuration files.",
-    )
-    config.set_defaults(handler=run_config)
-    actions = config.add_subparsers(
-        dest="config_command", required=True, metavar="command"
-    )
-    list_parser = actions.add_parser(
-        "list",
-        help="List configuration files.",
-        description="List configuration files.",
-    )
-    list_parser.set_defaults(handler=run_config)
-    show = actions.add_parser(
-        "show",
-        help="Show configuration values.",
-        description="Show configuration values.",
-    )
-    show.add_argument("name", help="Configuration name.")
-    show.set_defaults(handler=run_config)
-    set_parser = actions.add_parser(
-        "set",
-        help="Set a configuration value.",
-        description="Set a configuration value.",
-    )
-    set_parser.add_argument("name", help="Configuration name.")
-    set_parser.add_argument("field", help="Field to change.")
-    set_parser.add_argument("value", help="New value for the field.")
-    set_parser.set_defaults(handler=run_config)
-    reset = actions.add_parser(
-        "reset",
-        help="Reset configuration values.",
-        description="Reset configuration values.",
-    )
-    reset.add_argument("name", help="Configuration name.")
-    reset.add_argument("field", nargs="?", help="Field to reset; omit for all fields.")
-    reset.set_defaults(handler=run_config)
-    schema = actions.add_parser(
-        "schema",
-        help="Show the configuration JSON Schema.",
-        description="Show the configuration JSON Schema.",
-    )
-    schema.add_argument("name", help="Configuration name.")
-    schema.set_defaults(handler=run_config)
-    doctor = commands.add_parser(
-        "doctor",
-        help="Check the device environment.",
-        description="Check the device environment.",
-    )
-    doctor.set_defaults(handler=run_doctor)
-    candles = commands.add_parser(
-        "candles",
-        help="Import and manage stored candles.",
-        description="Import, list, verify and delete stored candles.",
-    )
-    candles.set_defaults(handler=run_candles)
-    candle_actions = candles.add_subparsers(
-        dest="candles_command", required=True, metavar="command"
-    )
-    candles_import = candle_actions.add_parser(
-        "import",
-        help="Import candles from the source.",
-        description="Import candles from the source.",
-    )
-    candles_import.add_argument("instrument", help="Instrument name.")
-    candles_import.add_argument(
-        "--all",
-        action="store_true",
-        dest="read_all",
-        help="Read every source year again.",
-    )
-    candles_import.set_defaults(handler=run_candles)
-    candles_list = candle_actions.add_parser(
-        "list",
-        help="List stored candles by instrument.",
-        description="List stored candles by instrument.",
-    )
-    candles_list.set_defaults(handler=run_candles)
-    candles_verify = candle_actions.add_parser(
-        "verify",
-        help="Verify stored candle files.",
-        description="Verify stored candle files.",
-    )
-    candles_verify.add_argument("instrument", help="Instrument name.")
-    candles_verify.set_defaults(handler=run_candles)
-    candles_delete = candle_actions.add_parser(
-        "delete",
-        help="Delete stored candles of an instrument.",
-        description="Delete stored candles of an instrument.",
-    )
-    candles_delete.add_argument("instrument", help="Instrument name.")
-    candles_delete.set_defaults(handler=run_candles)
-    return parser
 
 
 def _usage_error(message: str) -> SlabError:

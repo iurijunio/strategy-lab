@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from strategy_lab.storage import database
-from strategy_lab.storage.catalog import (
+from strategy_lab.storage.candles.catalog import (
     CatalogEntry,
     delete_instrument,
     list_entries,
@@ -170,10 +170,22 @@ def test_delete_failure_keeps_rows(tmp_path):
     assert list_entries(tmp_path) == original
 
 
-def test_catalog_operations_close_database(tmp_path):
+def test_catalog_operations_close_database(tmp_path, monkeypatch):
     folder = tmp_path / "data"
     folder.mkdir()
+    captured = []
+    original = database.sqlite3.connect
+
+    def connect(*args, **kwargs):
+        connection = original(*args, **kwargs)
+        captured.append(connection)
+        return connection
+
+    monkeypatch.setattr(database.sqlite3, "connect", connect)
     replace_months(folder, "alpha", [make_entry("alpha", "2026-11")])
     list_entries(folder)
     delete_instrument(folder, "alpha")
-    folder.rename(tmp_path / "moved")
+    assert len(captured) == 3
+    for connection in captured:
+        with pytest.raises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")

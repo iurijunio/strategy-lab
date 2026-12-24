@@ -7,7 +7,7 @@ from strategy_lab.errors import SlabError
 from strategy_lab.importing import import_candles
 from strategy_lab.importing.source import cleanup_temp_dirs
 from strategy_lab.importing.storage import cleanup_untracked
-from strategy_lab.storage.catalog import list_entries
+from strategy_lab.storage.candles.catalog import list_entries
 
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
 

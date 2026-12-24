@@ -8,11 +8,14 @@ import pytest
 import strategy_lab.cli.doctor_command as doctor_command
 import strategy_lab.cli.main as cli_main
 from strategy_lab.errors import SlabError
+from strategy_lab.platform import hardware
 
 USER_FILE = "configs/device.json"
 
 
-def test_doctor_success_with_real_checks(project, run):
+def test_doctor_success_with_real_checks(project, run, monkeypatch):
+    monkeypatch.setattr(hardware, "available_cores", lambda: 8)
+    monkeypatch.setattr(hardware, "total_memory_bytes", lambda: 16 * 1024**3)
     code, out, err = run(["doctor"], project)
     assert code == 0 and err == ""
     payload = json.loads(out)
@@ -23,10 +26,40 @@ def test_doctor_success_with_real_checks(project, run):
         "sqlite": sqlite3.sqlite_version,
         "data_path": str(expected_path),
         "wal": "ok",
+        "available_cores": 8,
+        "total_memory_mb": 16384,
+        "device_created": True,
+        "device": {
+            "max_parallel_jobs": {"value": 1, "origin": "factory"},
+            "max_memory_mb": {"value": 4096, "origin": "user"},
+            "data_path": {"value": "data", "origin": "factory"},
+            "cores": {"value": 5, "origin": "user"},
+            "signal_cache_mb": {"value": 128, "origin": "factory"},
+        },
     }
     assert Path(payload["data_path"]).is_absolute()
     assert expected_path.is_dir()
     assert list(expected_path.iterdir()) == []
+    created = (project / "configs" / "device.json").read_text(encoding="utf-8")
+    assert json.loads(created) == {"cores": 5, "max_memory_mb": 4096}
+
+
+def test_doctor_keeps_existing_user_file_and_reports_not_created(
+    project, run, write_user, monkeypatch
+):
+    content = b'{\n  "cores": 2\n}\n'
+    path = write_user(project, content)
+    monkeypatch.setattr(hardware, "available_cores", lambda: 8)
+    monkeypatch.setattr(hardware, "total_memory_bytes", lambda: 16 * 1024**3)
+    code, out, err = run(["doctor"], project)
+    assert code == 0 and err == ""
+    payload = json.loads(out)
+    assert payload["device_created"] is False
+    assert payload["available_cores"] == 8
+    assert payload["total_memory_mb"] == 16384
+    assert payload["device"]["cores"] == {"value": 2, "origin": "user"}
+    assert payload["device"]["max_memory_mb"] == {"value": 1024, "origin": "factory"}
+    assert path.read_bytes() == content
 
 
 def test_doctor_custom_relative_path_with_relative_root(
@@ -76,6 +109,7 @@ def test_doctor_refuses_unsupported_sqlite_before_creating_folder(
     assert payload["code"] == "sqlite_unsupported"
     assert payload["message"] and payload["hint"]
     assert not (project / "data").exists()
+    assert not (project / "configs" / "device.json").exists()
 
 
 @pytest.mark.parametrize(

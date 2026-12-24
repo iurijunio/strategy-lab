@@ -97,9 +97,9 @@ def test_declaration_and_ranges():
         "min_width_points",
     ]
     expected = [
-        (3, 400, 20, 1),
-        (0, 40, 1, 1),
-        (0, 3000, 0, 50),
+        (1, None, 20, 1),
+        (0, None, 1, 1),
+        (0, None, 0, 50),
     ]
     for param, (low, high, default, step) in zip(strategy.params, expected):
         assert param.kind == "signal"
@@ -113,8 +113,8 @@ def test_declaration_and_ranges():
         assert param.step_mode == "fixed"
         assert param.label.strip()
     assert strategy.warmup({"channel_period": 20}) == 20
-    assert strategy.warmup({"channel_period": 3}) == 3
-    assert strategy.warmup({"channel_period": 400}) == 400
+    assert strategy.warmup({"channel_period": 1}) == 1
+    assert strategy.warmup({"channel_period": 1000000}) == 1000000
 
 
 def test_check_signal_accepts_strategy():
@@ -285,6 +285,8 @@ def test_empty_arrays():
         (4, 900, 37, 3, 5, 25, 100),
         (5, 1500, 400, 1, 0, 5, 1),
         (6, 399, 400, 0, 0, 5, 1),
+        (7, 600, 1, 1, 10, 5, 1),
+        (8, 100, (1 << 63) - 1, 0, 0, 5, 1),
     ],
 )
 def test_fast_equals_naive_on_random_data(
@@ -297,5 +299,39 @@ def test_fast_equals_naive_on_random_data(
     slow_long, slow_short = naive_signal(*data, tick, point, period, offset, min_width)
     assert fast_long.dtype == np.bool_
     assert fast_short.dtype == np.bool_
+    assert np.array_equal(fast_long, slow_long)
+    assert np.array_equal(fast_short, slow_short)
+
+
+def test_period_one_signals_each_bar():
+    high = [10, 11, 12, 13]
+    low = [5, 6, 7, 8]
+    close = [9, 12, 11, 14]
+    long_, short = run_signal(high, low, close, channel_period=1)
+    assert long_.tolist() == [False, True, False, True]
+    assert short.tolist() == [False, False, False, False]
+
+
+@pytest.mark.parametrize(
+    "tick,point,offset_ticks,min_width_points",
+    [
+        (4, 4, 1 << 62, 1 << 62),
+        (5, 100, (1 << 63) - 1, (1 << 63) - 1),
+        (1, 1, (1 << 63) - 1, (1 << 63) - 1),
+        (5, 100, (1 << 63) // 5, (1 << 63) // 100),
+    ],
+)
+def test_extreme_offset_and_width_match_naive(
+    tick, point, offset_ticks, min_width_points
+):
+    data = random_bars(11, 120)
+    fast_long, fast_short = channel_breakout.signal(
+        *data, tick, point, 3, offset_ticks, min_width_points
+    )
+    slow_long, slow_short = naive_signal(
+        *data, tick, point, 3, offset_ticks, min_width_points
+    )
+    assert not fast_long.any()
+    assert not fast_short.any()
     assert np.array_equal(fast_long, slow_long)
     assert np.array_equal(fast_short, slow_short)

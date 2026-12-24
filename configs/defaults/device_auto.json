@@ -1,0 +1,6 @@
+{
+  "cores_fraction": "2/3",
+  "memory_fraction": "1/4",
+  "min_cores": 1,
+  "min_memory_mb": 1024
+}

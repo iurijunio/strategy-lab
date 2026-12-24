@@ -12,9 +12,14 @@ from strategy_lab.importing.storage import (
     cleanup_untracked,
     write_month,
 )
-from strategy_lab.platform.file_lock import file_lock
-from strategy_lab.storage.candle_reader import read_all_candles_without_cut
-from strategy_lab.storage.catalog import CatalogEntry, list_entries, replace_months
+from strategy_lab.platform.file_lock import LockWait, file_lock
+from strategy_lab.storage.candles.reader import read_all_candles_without_cut
+from strategy_lab.storage.candles.catalog import (
+    CatalogEntry,
+    list_entries,
+    replace_months,
+)
+from strategy_lab.storage.queue.candle_files import list_instrument_candle_files
 from trading_core.candles._arrays import to_micros
 from trading_core.candles.model import FIELDS, Candles, empty_candles
 from trading_core.candles.signature import signature
@@ -22,7 +27,10 @@ from trading_core.instruments.clock import local_day
 from trading_core.instruments.model import Instrument
 
 WINDOW_DAYS = 30
-SETTINGS_HINT = "Delete the stored candles for this instrument and import again."
+SETTINGS_HINT = (
+    "Delete the tasks that use these candles, delete the stored candles for this "
+    "instrument and import again."
+)
 MISSING_HINT = "Restore the missing candles in the source before importing again."
 EMPTY_HINT = "Check the source folder and the instrument sheet."
 CLOCK_HINT = (
@@ -39,11 +47,12 @@ def import_candles(
     *,
     read_all: bool = False,
     now: datetime | None = None,
+    lock_wait: LockWait | None = None,
 ) -> ImportResult:
     data_path = Path(data_path)
     source_path = Path(source_path)
     moment = _now(now)
-    with file_lock(data_path / "import.lock"):
+    with file_lock(data_path / "import.lock", lock_wait=lock_wait):
         check_links(data_path, instrument_name)
         entries = list_entries(data_path, instrument_name)
         _check_settings(entries, instrument)
@@ -97,6 +106,11 @@ def import_candles(
         source_months = source_candles.split_by_month()
         stored_months = _window(stored, start, end).split_by_month()
         by_month = {entry.month: entry for entry in entries}
+        pinned_versions = {}
+        for item in list_instrument_candle_files(data_path, instrument_name):
+            current = pinned_versions.get(item.month, 0)
+            if item.version > current:
+                pinned_versions[item.month] = item.version
         pending = []
         for month in sorted(source_months):
             month_candles = source_months[month]
@@ -104,7 +118,8 @@ def import_candles(
             if old is not None and signature(old) == signature(month_candles):
                 continue
             entry = by_month.get(month)
-            version = entry.version + 1 if entry is not None else 1
+            current_version = entry.version if entry is not None else 0
+            version = max(current_version, pinned_versions.get(month, 0)) + 1
             pending.append((month, version, month_candles))
         cleanup_untracked(data_path, instrument_name, entries)
         imported_at = moment.astimezone(timezone.utc).isoformat()

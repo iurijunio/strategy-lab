@@ -215,6 +215,7 @@ def proof_case(index):
 
 def test_reference_instrument_matches_default_sheet(index, instrument):
     sheet = json.loads(WIN_SHEET.read_text(encoding="utf-8"))
+    sheet = {key: sheet[key] for key in Instrument.model_fields}
     assert index["instrument"] == sheet
     assert Instrument(**sheet) == instrument
 

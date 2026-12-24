@@ -1,0 +1,46 @@
+import os
+from pathlib import Path
+from typing import Any
+
+from strategy_lab.jobs.manage.common import (
+    require_data_path,
+    require_task,
+    task_state_invalid,
+)
+from strategy_lab.jobs.state.folders import (
+    remove_pending_task_folders,
+    remove_task_folder,
+    resolve_task_folder,
+)
+from strategy_lab.jobs.state.worker_lock import recover_before_command
+from strategy_lab.storage.queue.errors import task_not_found
+from strategy_lab.storage.queue.tasks import delete_task_unless_running
+
+
+def delete_job(root: Path, task_id: int) -> dict[str, Any]:
+    data_path = require_data_path(root, task_id)
+    recover_before_command(data_path)
+    task = require_task(data_path, task_id)
+    outcome = delete_task_unless_running(data_path, task_id)
+    if outcome is None:
+        raise task_not_found(task_id)
+    if outcome != "deleted":
+        raise task_state_invalid(
+            task_id,
+            outcome,
+            "delete",
+            "Cancel the task or wait for it to finish before deleting it.",
+        )
+    folder_removed = remove_task_folder(data_path, task.id, task.result_folder)
+    remove_pending_task_folders(data_path)
+    if not folder_removed and task.result_folder is not None:
+        target = resolve_task_folder(data_path, task.id, task.result_folder)
+        if target is not None and not os.path.lexists(target):
+            folder_removed = True
+    return {
+        "status": "ok",
+        "id": task.id,
+        "deleted": True,
+        "folder_removed": folder_removed,
+        "attempts_kept": True,
+    }

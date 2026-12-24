@@ -2,44 +2,47 @@ import json
 import os
 import tempfile
 from collections.abc import Mapping
+from copy import deepcopy
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 from strategy_lab.config.instruments import (
+    instrument_file_exists,
     instrument_not_found,
     is_instrument_config,
+    is_valid_instrument_name,
 )
 from strategy_lab.config.load import (
     LoadedConfig,
     load_config,
     load_factory_model,
-    model_for,
-    read_config_file,
-    validate_config,
-    validate_user_data,
 )
 from strategy_lab.config.paths import factory_path, user_path
+from strategy_lab.config.read import read_config_file
+from strategy_lab.config.selection import model_for
+from strategy_lab.config.strategies import is_strategy_config
+from strategy_lab.config.validate import validate_config, validate_user_data
 from strategy_lab.errors import SlabError
 
 
 def set_value(root: Path, name: str, field: str, value: Any) -> LoadedConfig:
     user_label = f"configs/{name}.json"
-    _check_field(name, field, file=user_label)
+    parts = _check_field(name, field, file=user_label)
     if is_instrument_config(name) and not factory_path(root, name).is_file():
         current = read_config_file(
             user_path(root, name), file=user_label, missing_ok=True
         )
         if current is None:
             raise instrument_not_found(name)
-        candidate = dict(current)
-        candidate[field] = value
+        candidate = deepcopy(current)
+        _set_path(candidate, parts, value)
         validate_config(name, candidate, file=user_label)
     else:
         factory_model = load_factory_model(root, name)
         current = _read_user(root, name, user_label)
-        candidate = dict(current)
-        candidate[field] = value
+        candidate = deepcopy(current)
+        _set_path(candidate, parts, value)
         validate_user_data(name, factory_model, candidate, file=user_label)
     path = user_path(root, name)
     _atomic_write(path, candidate, file=user_label)
@@ -48,7 +51,7 @@ def set_value(root: Path, name: str, field: str, value: Any) -> LoadedConfig:
 
 def reset_value(root: Path, name: str, field: str) -> LoadedConfig:
     user_label = f"configs/{name}.json"
-    _check_field(name, field, file=user_label)
+    parts = _check_field(name, field, file=user_label)
     if is_instrument_config(name) and not factory_path(root, name).is_file():
         current = read_config_file(
             user_path(root, name), file=user_label, missing_ok=True
@@ -67,10 +70,11 @@ def reset_value(root: Path, name: str, field: str) -> LoadedConfig:
     current = read_config_file(path, file=user_label, missing_ok=True)
     if current is None:
         return load_config(root, name)
-    if field not in current:
+    candidate = deepcopy(current)
+    changed = _delete_path(candidate, parts)
+    if not changed:
         validate_user_data(name, factory_model, current, file=user_label)
         return load_config(root, name)
-    candidate = {key: item for key, item in current.items() if key != field}
     validate_user_data(name, factory_model, candidate, file=user_label)
     if candidate:
         _atomic_write(path, candidate, file=user_label)
@@ -93,9 +97,69 @@ def reset_config(root: Path, name: str) -> LoadedConfig:
     return load_config(root, name)
 
 
-def _check_field(name: str, field: str, *, file: str) -> None:
+def create_strategy_config(
+    root: Path, name: str, instrument: str, origin: str
+) -> LoadedConfig:
+    user_label = f"configs/{name}.json"
+    if not is_strategy_config(name):
+        raise SlabError(
+            "config_invalid_value",
+            f"Configuration '{name}' is not a strategy configuration.",
+            f"Use 'slab config create strategies/<strategy> --instrument <asset> --from <asset>'.",
+            file=user_label,
+        )
+    if not is_valid_instrument_name(instrument):
+        raise SlabError(
+            "config_invalid_value",
+            f"Invalid instrument name '{instrument}'.",
+            "Use lowercase letters, digits and underscore.",
+            file=user_label,
+            field=f"instruments.{instrument}",
+        )
+    if not instrument_file_exists(root, f"instruments/{instrument}"):
+        raise instrument_not_found(f"instruments/{instrument}")
+    loaded = load_config(root, name)
+    factory_model = load_factory_model(root, name)
+    user_data = _read_user(root, name, user_label)
+    model = loaded.model
+    if instrument in model.instruments:
+        source = (
+            user_label
+            if isinstance(user_data.get("instruments"), Mapping)
+            and instrument in user_data["instruments"]
+            else f"configs/defaults/{name}.json"
+        )
+        raise SlabError(
+            "config_invalid_value",
+            f"Instrument '{instrument}' already has ranges in '{name}'.",
+            "Reset or edit the existing ranges before creating the asset again.",
+            file=source,
+            field=f"instruments.{instrument}",
+        )
+    if origin not in model.instruments:
+        raise SlabError(
+            "config_invalid_value",
+            f"Origin instrument '{origin}' has no ranges in '{name}'.",
+            "Add ranges for the origin asset or choose another --from value.",
+            file=f"configs/defaults/{name}.json",
+            field=f"instruments.{origin}",
+        )
+    origin_ranges = {
+        param: {slot: item.model_dump(by_alias=True) for slot, item in slots.items()}
+        for param, slots in model.instruments[origin].items()
+    }
+    candidate = deepcopy(user_data)
+    _set_path(candidate, ["instruments", instrument], origin_ranges)
+    validate_user_data(name, factory_model, candidate, file=user_label)
+    _atomic_write(user_path(root, name), candidate, file=user_label)
+    return load_config(root, name)
+
+
+def _check_field(name: str, field: str, *, file: str) -> list[str]:
     model_cls = model_for(name)
-    if field not in model_cls.model_fields:
+    parts = field.split(".")
+    top = parts[0]
+    if top not in model_cls.model_fields or any(not part for part in parts):
         raise SlabError(
             "config_unknown_field",
             f"Unknown field '{field}' in '{file}'.",
@@ -103,6 +167,34 @@ def _check_field(name: str, field: str, *, file: str) -> None:
             file=file,
             field=field,
         )
+    return parts
+
+
+def _set_path(data: dict[str, Any], parts: list[str], value: Any) -> None:
+    if len(parts) == 1:
+        data[parts[0]] = deepcopy(value)
+        return
+    child = data.get(parts[0])
+    if not isinstance(child, dict):
+        child = {}
+        data[parts[0]] = child
+    _set_path(child, parts[1:], value)
+
+
+def _delete_path(data: dict[str, Any], parts: list[str]) -> bool:
+    key = parts[0]
+    if len(parts) == 1:
+        if key not in data:
+            return False
+        del data[key]
+        return True
+    child = data.get(key)
+    if not isinstance(child, dict):
+        return False
+    changed = _delete_path(child, parts[1:])
+    if changed and not child:
+        del data[key]
+    return changed
 
 
 def _read_user(root: Path, name: str, file: str) -> dict[str, Any]:

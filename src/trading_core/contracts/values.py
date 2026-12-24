@@ -4,6 +4,9 @@ from trading_core.contracts.errors import ContractError
 from trading_core.contracts.params import ParamSpec, check_number
 from trading_core.contracts.strategy import Number, Strategy
 
+INT64_MIN = -(1 << 63)
+INT64_MAX = (1 << 63) - 1
+
 
 def _fail(
     declaration: Strategy,
@@ -19,15 +22,25 @@ def _fail(
     )
 
 
+def _bounds(param: ParamSpec) -> tuple[int | float, int | float | None]:
+    low = param.min
+    high = param.max
+    if param.type == "int":
+        low = max(low, INT64_MIN)
+        high = INT64_MAX if high is None else min(high, INT64_MAX)
+    return low, high
+
+
 def _check_value(declaration: Strategy, param: ParamSpec, value: object) -> Number:
     check_number(value, param.type, param.name, declaration.name)
-    if value < param.min or value > param.max:
-        _fail(
-            declaration,
-            "out_of_range",
-            param.name,
-            f"must be between {param.min} and {param.max}",
+    low, high = _bounds(param)
+    if value < low or (high is not None and value > high):
+        message = (
+            f"must be at least {low}"
+            if high is None
+            else f"must be between {low} and {high}"
         )
+        _fail(declaration, "out_of_range", param.name, message)
     return float(value) if param.type == "float" else value
 
 

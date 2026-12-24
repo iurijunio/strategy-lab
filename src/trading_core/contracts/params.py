@@ -40,7 +40,7 @@ class ParamSpec:
     kind: str
     type: str
     min: int | float
-    max: int | float
+    max: int | float | None
     default: int | float
     step: int | float
     step_mode: str
@@ -71,17 +71,21 @@ class ParamSpec:
                 "must be 'fixed' or 'relative'",
                 field="step_mode",
             )
-        for field in ("min", "max", "default"):
-            check_number(getattr(self, field), self.type, field)
+        check_number(self.min, self.type, "min")
+        if self.max is not None:
+            check_number(self.max, self.type, "max")
+        check_number(self.default, self.type, "default")
         step_type = "float" if self.step_mode == "relative" else self.type
         check_number(self.step, step_type, "step")
-        if self.min > self.max:
+        if self.max is not None and self.min > self.max:
             raise ContractError(
                 "min_greater_than_max",
                 "min must not be greater than max",
                 field="min",
             )
-        if self.default < self.min or self.default > self.max:
+        if self.default < self.min or (
+            self.max is not None and self.default > self.max
+        ):
             raise ContractError(
                 "default_out_of_range",
                 "default must be between min and max",

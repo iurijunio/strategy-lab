@@ -4,15 +4,22 @@ from pathlib import Path
 import pytest
 
 from strategy_lab.config.load import load_config
-from strategy_lab.config.models import CONFIG_MODELS, DeviceConfig, ImportConfig
+from strategy_lab.config.models import (
+    CONFIG_MODELS,
+    DeviceConfig,
+    ImportConfig,
+    InstrumentSheet,
+    SearchConfig,
+)
 from strategy_lab.config.paths import factory_path, project_root, user_path
 from strategy_lab.errors import SlabError
-from trading_core.instruments.model import Instrument
 
 FACTORY = {
     "max_parallel_jobs": 1,
     "max_memory_mb": 1024,
     "data_path": "data",
+    "cores": 1,
+    "signal_cache_mb": 128,
 }
 FACTORY_FILE = "configs/defaults/device.json"
 USER_FILE = "configs/device.json"
@@ -83,7 +90,11 @@ def test_paths_resolve_from_module_not_cwd(tmp_path, monkeypatch):
 
 
 def test_public_model_metadata():
-    assert CONFIG_MODELS == {"device": DeviceConfig, "import": ImportConfig}
+    assert CONFIG_MODELS == {
+        "device": DeviceConfig,
+        "import": ImportConfig,
+        "search": SearchConfig,
+    }
     schema = DeviceConfig.model_json_schema()
     for field in FACTORY:
         assert schema["properties"][field]["description"]
@@ -110,7 +121,8 @@ def test_real_repository_factory_loads_cleanly():
     cases = [
         ("device", DeviceConfig),
         ("import", ImportConfig),
-        ("instruments/win", Instrument),
+        ("search", SearchConfig),
+        ("instruments/win", InstrumentSheet),
     ]
     before = {name: factory_path(root, name).read_bytes() for name, _ in cases}
     for name, model_cls in cases:
@@ -134,6 +146,8 @@ def test_missing_or_empty_user_uses_factory(tmp_path, user):
     assert loaded.model.max_parallel_jobs == 1
     assert loaded.model.max_memory_mb == 1024
     assert loaded.model.data_path == "data"
+    assert loaded.model.cores == 1
+    assert loaded.model.signal_cache_mb == 128
 
 
 def test_user_values_override_with_origin(tmp_path):
@@ -202,13 +216,13 @@ def test_utf8_bom_accepted_in_factory_and_user(tmp_path):
 @pytest.mark.parametrize(
     ("factory", "user", "file"),
     [
-        (None, {"cores": 4}, USER_FILE),
+        (None, {"threads": 4}, USER_FILE),
         ({**FACTORY, "batch_size": 8}, None, FACTORY_FILE),
     ],
 )
 def test_unknown_field_refused(tmp_path, factory, user, file):
     root = make_root(tmp_path, factory=factory, user=user)
-    field = "batch_size" if file == FACTORY_FILE else "cores"
+    field = "batch_size" if file == FACTORY_FILE else "threads"
     expect_error(root, "config_unknown_field", file=file, field=field)
 
 

@@ -10,8 +10,33 @@ import pytest
 
 from strategy_lab.cli.main import main
 
-FACTORY = {"max_parallel_jobs": 1, "max_memory_mb": 1024, "data_path": "data"}
-DEVICE = {"max_parallel_jobs": 1, "max_memory_mb": 1024, "data_path": "data"}
+
+@pytest.fixture(autouse=True)
+def isolated_duckdb_temp(monkeypatch, tmp_path):
+    from strategy_lab.platform import temp_cleanup
+
+    root = tmp_path / "system-temp"
+    root.mkdir()
+    monkeypatch.setenv("TEMP", str(root))
+    monkeypatch.setenv("TMP", str(root))
+    monkeypatch.setenv("TMPDIR", str(root))
+    monkeypatch.setattr(temp_cleanup, "system_temp_dir", lambda: root)
+
+
+FACTORY = {
+    "max_parallel_jobs": 1,
+    "max_memory_mb": 1024,
+    "data_path": "data",
+    "cores": 1,
+    "signal_cache_mb": 128,
+}
+AUTO = {
+    "cores_fraction": "2/3",
+    "memory_fraction": "1/4",
+    "min_cores": 1,
+    "min_memory_mb": 1024,
+}
+DEVICE = dict(FACTORY)
 IMPORT = {"source_path": "data/source"}
 SHEET = {
     "source_folder": "ALPHA_P",
@@ -198,6 +223,8 @@ def _write_user(root: Path, content: bytes | str) -> Path:
 def project(tmp_path: Path) -> Path:
     root = tmp_path / "project"
     _write_factory(root, FACTORY)
+    auto = root / "configs" / "defaults" / "device_auto.json"
+    auto.write_text(json.dumps(AUTO), encoding="utf-8")
     defaults = root / "configs" / "defaults"
     before = _snapshot(defaults)
     yield root
