@@ -47,7 +47,7 @@ When `configs/device.json` is missing, `slab doctor` and `slab worker` create it
 - `min_cores`: factory 1, smallest written `cores`.
 - `min_memory_mb`: factory 1024, smallest written `max_memory_mb`.
 
-Creation is exclusive: two processes at once never overwrite each other, and a half-written file is never left. The lock file is `configs/instruments/.device.lock`, inside the git-ignored `configs/instruments/` folder; a process that finds it held waits briefly and then sees the finished file. The temporary file and replacement are in `configs/`. An existing `configs/device.json` is never changed by the program, even when it is broken, empty or partial. The other fields keep coming from `configs/defaults/device.json`.
+Creation is exclusive: two processes at once never overwrite each other, and a half-written file is never left. Every configuration write (set, reset, create and device creation) holds the lock file `configs/instruments/.device.lock`, inside the git-ignored `configs/instruments/` folder. A process that finds the lock held waits briefly and fails with `device_config_busy` when it stays held. The temporary file is created in the target file's folder and replaced on success. Automatic creation never changes an existing `configs/device.json`, even when it is broken, empty or partial; the other fields keep coming from `configs/defaults/device.json`.
 
 ## `import`
 

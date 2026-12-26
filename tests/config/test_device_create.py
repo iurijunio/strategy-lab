@@ -194,7 +194,7 @@ def test_creation_failure_leaves_no_partial_file(tmp_path, fake_machine, monkeyp
     def fail(fd):
         raise OSError(5, "io error")
 
-    monkeypatch.setattr("strategy_lab.config.device_create.os.fsync", fail)
+    monkeypatch.setattr("strategy_lab.config.files.os.fsync", fail)
     with pytest.raises(SlabError) as info:
         ensure_device_config(root)
     assert info.value.code == "internal_error"
@@ -263,8 +263,6 @@ def test_two_real_processes_create_device_exclusively(tmp_path):
 
 
 def test_device_lock_timeout_has_own_code_and_hint(tmp_path, monkeypatch):
-    import strategy_lab.config.device_create as device_create
-
     root = make_root(tmp_path)
     lock_path = root / DEVICE_LOCK_FILE
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -285,11 +283,14 @@ def test_device_lock_timeout_has_own_code_and_hint(tmp_path, monkeypatch):
     )
     try:
         assert process.stdout.readline().strip() == "ready"
-        monkeypatch.setattr(device_create, "LOCK_WAIT_SECONDS", 0.05)
+        monkeypatch.setattr("strategy_lab.config.lock.LOCK_WAIT_SECONDS", 0.05)
         with pytest.raises(SlabError) as info:
             ensure_device_config(root)
         assert info.value.code == "device_config_busy"
-        assert "device" in info.value.hint.lower()
+        assert info.value.hint == (
+            "Another process held the configuration lock; "
+            "wait for it to finish and run the command again."
+        )
         assert "import" not in info.value.hint.lower()
         assert not user_path(root, "device").exists()
     finally:

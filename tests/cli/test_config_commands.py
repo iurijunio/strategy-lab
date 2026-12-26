@@ -54,6 +54,20 @@ def test_list_reports_files_and_survives_malformed_configs(
     write_factory(project, original)
 
 
+def test_list_output_stays_byte_identical(project, run):
+    code, out, err = run(["config", "list"], project)
+    assert (code, err) == (0, "")
+    assert out == (
+        '{"configs": ['
+        '{"name": "device", "factory_file": "configs/defaults/device.json", '
+        '"user_file": "configs/device.json", "user_file_exists": false}, '
+        '{"name": "import", "factory_file": "configs/defaults/import.json", '
+        '"user_file": "configs/import.json", "user_file_exists": false}, '
+        '{"name": "search", "factory_file": "configs/defaults/search.json", '
+        '"user_file": "configs/search.json", "user_file_exists": false}]}\n'
+    )
+
+
 def test_show_lists_each_field_with_details(project, run):
     code, out, err = run(["config", "show", "device"], project)
     assert code == 0 and err == ""

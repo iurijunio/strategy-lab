@@ -224,7 +224,7 @@ A deleted attempt row never returns, including after resuming the task: finished
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |
 | `wal_unavailable` | the data folder does not support safe concurrent writing, or the database stayed locked for too long | move `data_path` to a local disk; on Android, to the Linux home; close other programs using the database |
 | `data_path_unusable` | the data folder cannot be created or written, or a stored candle folder is a link | fix the permission, change `data_path`, or remove the link and import again |
-| `device_config_busy` | another process held the device configuration lock too long | wait for it to finish and run the command again |
+| `device_config_busy` | another process held the configuration lock too long | wait for it to finish and run the command again |
 | `import_running` | another import is running on this device; a search task waits up to 5 minutes for it | wait for it to finish and run the command again |
 | `device_clock_behind` | the device date is on or before the last stored candle day | fix the device date and time, or, if the candles were imported with a wrong clock, delete them and import again |
 | `source_not_found` | the source path, instrument folder or Parquet files were not found | check `source_path` in `configs/import.json` and the source files |

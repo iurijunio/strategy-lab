@@ -5,13 +5,15 @@ import pytest
 
 from strategy_lab.config.load import load_config
 from strategy_lab.config.paths import factory_path, project_root, user_path
-from strategy_lab.config.store import create_strategy_config
+from strategy_lab.config.create import create_strategy_config
 from strategy_lab.errors import SlabError
 
 STRATEGY_NAME = "strategies/channel_breakout"
 FACTORY_FILE = "configs/defaults/strategies/channel_breakout.json"
 USER_FILE = "configs/strategies/channel_breakout.json"
-STRATEGY_FACTORY = factory_path(project_root(), STRATEGY_NAME).read_text(encoding="utf-8")
+STRATEGY_FACTORY = factory_path(project_root(), STRATEGY_NAME).read_text(
+    encoding="utf-8"
+)
 WIN_SHEET = factory_path(project_root(), "instruments/win").read_text(encoding="utf-8")
 
 
@@ -41,7 +43,9 @@ def test_create_copies_origin_ranges_to_user_file(tmp_path):
     assert set(data) == {"instruments"}
     assert set(data["instruments"]) == {"beta"}
     assert set(data["instruments"]["beta"]) == {
-        "channel_period", "offset_ticks", "min_width_points"
+        "channel_period",
+        "offset_ticks",
+        "min_width_points",
     }
     assert data["instruments"]["beta"]["channel_period"]["M1"]["to"] == 2000
     assert data["instruments"]["beta"]["min_width_points"]["M60"]["to"] == 12800
@@ -78,6 +82,8 @@ def test_create_refuses_asset_without_sheet(tmp_path):
     assert error.code == "instrument_not_found"
     assert "gamma" in error.message
     assert not user_path(root, STRATEGY_NAME).exists()
+    assert not (root / "configs" / "instruments").exists()
+    assert not (root / "configs" / "instruments" / ".device.lock").exists()
 
 
 def test_create_refuses_origin_without_ranges(tmp_path):
@@ -115,3 +121,4 @@ def test_create_refuses_unknown_strategy_and_wrong_config_kind(tmp_path):
     with pytest.raises(SlabError) as info:
         create_strategy_config(root, "device", "beta", "win")
     assert info.value.code == "config_invalid_value"
+    assert not (root / "configs" / "instruments").exists()
