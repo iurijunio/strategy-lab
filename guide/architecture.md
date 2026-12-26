@@ -56,12 +56,12 @@ The folders inside `trading_core` are `instruments`, `contracts`, `candles`, `en
 
 The market engine is a library used by `slab worker` to run automatic searches. Its pieces live in four folders of `src/trading_core/`:
 
-- `contracts/`: `params.py` (`ParamSpec`), `strategy.py` (`Strategy`), `values.py`, `trades.py` (`Trades`, `Trade`, `ExitReason`) and `errors.py`.
+- `contracts/`: `params.py` (`ParamSpec`), `strategy.py` (`StrategyDeclaration`, `Strategy`), `values.py`, `trades.py` (`Trades`, `Trade`, `ExitReason`) and `errors.py`.
 - `engine/`: `timeframe.py` (candle grouping), `rules.py` (round rules), `levels.py` (stop and target levels), `kernel.py` (market kernel), `run.py` (`compute_signals`, `execute`, `run_strategy`), `fast.py`, `fast_types.py` and `fast_kernel.py` (fast execution by jumps between signals), `regions.py`, `regions_grid.py`, `regions_inputs.py` and `regions_kernel.py` (day and time regions in one pass), `function_check.py` and `function_walk.py`.
-- `strategies/`: `channel_breakout.py`, the first strategy (`channel_breakout`, "Rompimento de canal").
+- `strategies/`: `channel_breakout.py`, the first strategy (`channel_breakout`, "Rompimento de canal"), with a declaration that imports no Numba and a signal built on demand.
 - `conformance/`: `compare.py` and `render.py`, which compare trades and report the first difference.
 
-Signal and execution are separate. `compute_signals` calls the strategy once and returns booleans per one-minute candle. `execute` runs the market kernel, so one signal can serve many stops, targets and time windows.
+Signal and execution are separate. `compute_signals` calls the strategy once and returns booleans per one-minute candle. `execute` runs the market kernel, so one signal can serve many stops, targets and time windows. The plan and configuration paths read only `StrategyDeclaration`; `build_strategy()` loads Numba and compiles the signal for the worker and tests.
 
 The signal check requires Numba `nopython` and `nogil`, and refuses `parallel`, `fastmath` and the disk cache. It also checks the functions the strategy calls. `run_strategy` does not call `check_signal` on purpose. Task preparation calls `check_signal(strategy)` before running anything and refuses a failing strategy with `strategy_invalid`.
 

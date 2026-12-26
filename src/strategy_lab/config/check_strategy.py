@@ -7,7 +7,7 @@ _EXIT_MODES = ("opposite_signal", "no_signal_exit", "reverse")
 
 
 def check_strategy(model: object, config_name: str, file: str) -> None:
-    strategy = strategy_registry.get_strategy(strategy_name(config_name))
+    strategy = strategy_registry.get_declaration(strategy_name(config_name))
     if not model.exit_modes:
         invalid(
             file,

@@ -4,7 +4,7 @@ import pytest
 
 from trading_core.contracts.errors import ContractError
 from trading_core.contracts.params import ParamSpec
-from trading_core.contracts.strategy import Strategy
+from trading_core.contracts.strategy import Strategy, StrategyDeclaration
 
 
 def spec(name="lookback", kind="signal"):
@@ -73,6 +73,24 @@ def test_params_list_stored_as_tuple():
     strategy = make_strategy(params=[spec()])
     assert isinstance(strategy.params, tuple)
     assert strategy.params == (spec(),)
+
+
+def test_with_signal_preserves_declaration():
+    declaration = StrategyDeclaration(
+        name="sample_breakout",
+        label="Rompimento de amostra",
+        params=[spec()],
+        warmup=warmup,
+        own_exit=True,
+    )
+    strategy = declaration.with_signal(signal)
+    assert isinstance(strategy, Strategy)
+    assert strategy.signal is signal
+    assert strategy.name == declaration.name
+    assert strategy.label == declaration.label
+    assert strategy.params == declaration.params
+    assert strategy.warmup is declaration.warmup
+    assert strategy.own_exit is True
 
 
 @pytest.mark.parametrize(

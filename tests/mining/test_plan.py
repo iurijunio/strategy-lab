@@ -78,6 +78,7 @@ def register_strategies(monkeypatch, *strategies) -> None:
         raise registry.strategy_not_found(name)
 
     monkeypatch.setattr(registry, "get_strategy", get)
+    monkeypatch.setattr(registry, "get_declaration", get)
 
 
 def range_dict(from_, to, step, *, test_zero=None) -> dict:

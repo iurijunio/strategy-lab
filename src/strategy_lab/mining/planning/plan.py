@@ -19,7 +19,7 @@ def search_plan(
     strategy_name: str,
     instrument_name: str,
 ) -> SearchPlan:
-    strategy = strategy_registry.get_strategy(strategy_name)
+    strategy = strategy_registry.get_declaration(strategy_name)
     strategy_loaded = load_config(root, f"strategies/{strategy_name}")
     search_loaded = load_config(root, "search")
     instrument_loaded = load_config(root, f"instruments/{instrument_name}")

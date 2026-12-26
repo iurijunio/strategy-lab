@@ -102,7 +102,9 @@ def install_reserved_strategy(monkeypatch, reserved):
     monkeypatch.setattr(
         strategy_registry.importlib,
         "import_module",
-        lambda name: SimpleNamespace(strategy=strategy),
+        lambda name: SimpleNamespace(
+            declaration=strategy, build_strategy=lambda: strategy
+        ),
     )
 
 
