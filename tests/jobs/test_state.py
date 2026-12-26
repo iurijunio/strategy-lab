@@ -49,18 +49,19 @@ def test_worker_session_recovers_crash_and_cancel(tmp_path):
 
 
 def test_second_worker_is_refused_with_worker_running(tmp_path):
-    from strategy_lab.jobs.state.worker_lock import recover_under_worker_lock
+    from strategy_lab.jobs.state.worker_lock import worker_session
 
     lock = tmp_path / "worker.lock"
     with file_lock(lock):
         with pytest.raises(SlabError) as info:
-            recover_under_worker_lock(tmp_path)
+            with worker_session(tmp_path):
+                pass
         assert info.value.code == "worker_running"
         assert info.value.hint
 
 
 def test_worker_lock_retry_waits_for_short_holder(tmp_path):
-    from strategy_lab.jobs.state.worker_lock import recover_under_worker_lock
+    from strategy_lab.jobs.state.worker_lock import worker_session
 
     lock = tmp_path / "worker.lock"
     child = (
@@ -80,7 +81,8 @@ def test_worker_lock_retry_waits_for_short_holder(tmp_path):
     )
     try:
         assert process.stdout.readline().strip() == "ready"
-        assert recover_under_worker_lock(tmp_path) == []
+        with worker_session(tmp_path) as recovered:
+            assert recovered == []
         assert process.wait(timeout=10) == 0
     finally:
         if process.poll() is None:
@@ -235,8 +237,8 @@ def test_recovery_cancel_race_after_list_still_reaches_cancelled(tmp_path, monke
     stale = list_tasks(tmp_path)[0]
     assert request_task_action(tmp_path, task.id, "cancel")
     monkeypatch.setattr(worker_lock, "list_tasks", lambda data_path: [stale])
-    recovered = worker_lock.recover_under_worker_lock(tmp_path)
-    assert recovered == [task.id]
+    with worker_lock.worker_session(tmp_path) as recovered:
+        assert recovered == [task.id]
     final = get_task(tmp_path, task.id)
     assert final.state == "cancelled"
     assert final.pending_request is None

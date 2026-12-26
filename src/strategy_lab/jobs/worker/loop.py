@@ -7,6 +7,7 @@ from typing import Any, TextIO
 
 from strategy_lab.config.device_create import ensure_device_config
 from strategy_lab.config.load import load_config
+from strategy_lab.errors import SlabError
 from strategy_lab.jobs.prepare.signature import code_signature
 from strategy_lab.jobs.screen.render import render_screen
 from strategy_lab.jobs.screen.terminal import TerminalScreen
@@ -19,6 +20,11 @@ from strategy_lab.jobs.state.worker_lock import (
     remove_interrupted_round_leftovers,
     worker_session,
 )
+from strategy_lab.jobs.worker.answer import (
+    build_answer,
+    merge_runtimes,
+    recovered_entries,
+)
 from strategy_lab.jobs.worker.candles import CandlePool
 from strategy_lab.jobs.worker.context import WorkerContext
 from strategy_lab.jobs.worker.files import directory_size
@@ -30,7 +36,6 @@ from strategy_lab.platform.data_path import prepare_data_path, resolve_data_path
 from strategy_lab.platform.temp_cleanup import remove_stale_duckdb_folders
 from strategy_lab.storage.queue.tasks import (
     change_state,
-    get_task,
     next_queued_task,
 )
 
@@ -52,39 +57,38 @@ def run_worker(
             resolve_data_path(root.absolute(), device.data_path)
         )
         current_signature = code_signature() if signature is None else signature
-        with worker_session(data_path) as recovered_ids:
-            recovered = _recovered_entries(data_path, recovered_ids)
-            remove_stale_duckdb_folders()
-            remove_interrupted_round_leftovers(data_path)
-            remove_pending_task_folders(data_path)
-            answer = _run_loop(
-                root,
-                data_path,
-                device,
-                current_signature,
-                stream,
-                width,
-            )
-            answer["recovered"] = recovered
-            return answer
+        runtimes: dict[int, TaskRuntime] = {}
+        recovered: list[dict[str, Any]] = []
+        first_pass = True
+        while True:
+            try:
+                with worker_session(data_path) as recovered_ids:
+                    recovered.extend(recovered_entries(data_path, recovered_ids))
+                    if first_pass:
+                        remove_stale_duckdb_folders()
+                        remove_interrupted_round_leftovers(data_path)
+                        remove_pending_task_folders(data_path)
+                    pass_runtimes = _run_loop(
+                        root,
+                        data_path,
+                        device,
+                        current_signature,
+                        stream,
+                        width,
+                    )
+                    merge_runtimes(runtimes, pass_runtimes)
+            except SlabError as exc:
+                if exc.code != "worker_running" or first_pass:
+                    raise
+                break
+            first_pass = False
+            if next_queued_task(data_path) is None:
+                break
+        answer = build_answer(data_path, runtimes)
+        answer["recovered"] = recovered
+        return answer
     except KeyboardInterrupt:
         raise interrupt_error() from None
-
-
-def _recovered_entries(data_path: Path, task_ids: list[int]) -> list[dict[str, Any]]:
-    entries = []
-    for task_id in task_ids:
-        task = get_task(data_path, task_id)
-        if task is None:
-            continue
-        entries.append(
-            {
-                "id": task.id,
-                "state": task.state,
-                "failure_code": task.failure_code,
-            }
-        )
-    return entries
 
 
 def _run_loop(
@@ -94,7 +98,7 @@ def _run_loop(
     signature: str,
     stream: TextIO | None,
     width: int | None,
-) -> dict[str, Any]:
+) -> dict[int, TaskRuntime]:
     terminal = TerminalScreen(sys.stderr if stream is None else stream)
     columns = int(width) if width is not None else terminal.width
     cores = max(1, int(device.cores))
@@ -221,7 +225,7 @@ def _run_loop(
         pool.shutdown(wait=True, cancel_futures=True)
         if dirty.is_set() or not shutdown.is_set():
             redraw()
-    return _answer(data_path, runtimes)
+    return runtimes
 
 
 def _task_entry(context: WorkerContext, runtime: TaskRuntime, task_id: int) -> None:
@@ -255,31 +259,3 @@ def _join_all(threads, lock) -> None:
     with lock:
         for thread in threads.values():
             thread.join()
-
-
-def _answer(data_path: Path, runtimes: dict[int, TaskRuntime]) -> dict[str, Any]:
-    tasks = []
-    warnings = []
-    for task_id in sorted(runtimes):
-        task = get_task(data_path, task_id)
-        if task is None:
-            tasks.append(
-                {
-                    "id": task_id,
-                    "state": "deleted",
-                    "failure_code": None,
-                    "failure_message": None,
-                }
-            )
-        else:
-            tasks.append(
-                {
-                    "id": task.id,
-                    "state": task.state,
-                    "failure_code": task.failure_code,
-                    "failure_message": task.failure_message,
-                }
-            )
-        for code, message in runtimes[task_id].warning_entries():
-            warnings.append({"task_id": task_id, "code": code, "message": message})
-    return {"status": "ok", "tasks": tasks, "warnings": warnings}

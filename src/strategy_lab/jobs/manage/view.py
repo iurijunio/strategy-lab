@@ -6,7 +6,7 @@ from strategy_lab.jobs.manage.common import (
     require_data_path,
     require_task,
 )
-from strategy_lab.jobs.state.worker_lock import recover_before_command
+from strategy_lab.jobs.state.worker_lock import recover_when_polling
 from strategy_lab.storage.queue.models import Round, Task
 from strategy_lab.storage.queue.rounds import list_rounds
 from strategy_lab.storage.queue.tasks import list_tasks
@@ -79,7 +79,7 @@ def list_jobs(root: Path) -> dict[str, Any]:
     data_path = existing_data_path(root)
     if data_path is None:
         return {"tasks": []}
-    recover_before_command(data_path)
+    recover_when_polling(data_path)
     tasks = []
     for task in list_tasks(data_path):
         rounds = list_rounds(data_path, task.id)
@@ -89,7 +89,7 @@ def list_jobs(root: Path) -> dict[str, Any]:
 
 def show_job(root: Path, task_id: int) -> dict[str, Any]:
     data_path = require_data_path(root, task_id)
-    recover_before_command(data_path)
+    recover_when_polling(data_path)
     task = require_task(data_path, task_id)
     rounds = list_rounds(data_path, task_id)
     return {

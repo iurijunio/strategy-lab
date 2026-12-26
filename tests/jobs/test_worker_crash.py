@@ -15,7 +15,7 @@ from worker_support import (
 from strategy_lab.jobs.manage.results import export_search_results, search_results
 from strategy_lab.jobs.screen.model import RoundLine
 from strategy_lab.jobs.state.resume import resume_task
-from strategy_lab.jobs.state.worker_lock import recover_under_worker_lock
+from strategy_lab.jobs.state.worker_lock import worker_session
 from strategy_lab.jobs.worker.loop import run_worker
 from strategy_lab.mining.files.round_reader import read_round
 from strategy_lab.storage.queue.rounds import list_rounds
@@ -95,7 +95,8 @@ def test_crash_mid_round_resume_matches_clean_search(tmp_path):
     finally:
         stop_child(process)
     assert get_task(crash.data_path, crash_task.id).state == "running"
-    assert recover_under_worker_lock(crash.data_path) == [crash_task.id]
+    with worker_session(crash.data_path) as recovered:
+        assert recovered == [crash_task.id]
     crashed = get_task(crash.data_path, crash_task.id)
     assert crashed.state == "failed"
     assert crashed.failure_code == "worker_crashed"
@@ -148,7 +149,8 @@ def test_crash_between_files_and_sqlite_record_redoes_round(tmp_path):
     folder = crash.data_path / get_task(crash.data_path, crash_task.id).result_folder
     assert len(list(folder.rglob("*.parquet"))) == 2
     assert get_task(crash.data_path, crash_task.id).state == "running"
-    assert recover_under_worker_lock(crash.data_path) == [crash_task.id]
+    with worker_session(crash.data_path) as recovered:
+        assert recovered == [crash_task.id]
     crashed = get_task(crash.data_path, crash_task.id)
     assert crashed.state == "failed"
     assert crashed.failure_code == "worker_crashed"
