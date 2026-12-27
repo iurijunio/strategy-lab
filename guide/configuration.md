@@ -65,7 +65,7 @@ Settings of the HTTP API started by `slab api`. `configs/api.json` stays out of 
 |---|---|---|
 | `host` | `127.0.0.1` | `localhost` or an IP address: address the API listens on; use `0.0.0.0` to answer the home network |
 | `port` | 8765 | integer from 1 to 65535: TCP port the API listens on |
-| `allowed_origins` | none | list of origins allowed to call the API beyond `http://localhost` and `http://127.0.0.1`; each is exact `http://` or `https://` plus host and optional port, without path or wildcard |
+| `allowed_origins` | none | list of origins allowed to call the API beyond `http://localhost` and `http://127.0.0.1` on any port; each is exact `http://` or `https://` plus host and optional port, without path or wildcard |
 
 ## `search`
 

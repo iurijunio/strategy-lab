@@ -2,10 +2,14 @@ from datetime import date
 import os
 from pathlib import Path, PurePosixPath
 import re
+import stat
+import time
 
 from strategy_lab.platform.links import is_link
 
 SEARCHES_FOLDER = "searches"
+FOLDER_CREATE_ATTEMPTS = 10
+FOLDER_CREATE_RETRY_SECONDS = 0.01
 _NAME = re.compile(r"[a-z0-9_]+")
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _ID = re.compile(r"[0-9]{4,}")
@@ -76,18 +80,16 @@ def resolve_task_folder(
     current = base
     for part in parts[:-1]:
         current = current / part
-        if os.path.lexists(current) and (is_link(current) or not current.is_dir()):
+        try:
+            mode = os.lstat(current).st_mode
+        except OSError:
+            continue
+        if is_link(current) or not stat.S_ISDIR(mode):
             return None
     return base / result_folder
 
 
-def ensure_task_folder(
-    data_path: Path, task_id: int, result_folder: str | None
-) -> Path:
-    target = resolve_task_folder(data_path, task_id, result_folder)
-    if target is None:
-        raise ValueError("invalid task result folder")
-    base = Path(data_path)
+def _create_task_folder_parts(base: Path, result_folder: str) -> None:
     current = base
     for part in PurePosixPath(result_folder).parts:
         current = current / part
@@ -98,4 +100,20 @@ def ensure_task_folder(
                 pass
         if is_link(current) or not current.is_dir():
             raise OSError(f"task folder is not a plain directory: {current}")
-    return target
+
+
+def ensure_task_folder(
+    data_path: Path, task_id: int, result_folder: str | None
+) -> Path:
+    target = resolve_task_folder(data_path, task_id, result_folder)
+    if target is None:
+        raise ValueError("invalid task result folder")
+    base = Path(data_path)
+    for attempt in range(FOLDER_CREATE_ATTEMPTS):
+        try:
+            _create_task_folder_parts(base, result_folder)
+            return target
+        except OSError:
+            if attempt + 1 >= FOLDER_CREATE_ATTEMPTS:
+                raise
+            time.sleep(FOLDER_CREATE_RETRY_SECONDS)

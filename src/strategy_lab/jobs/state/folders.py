@@ -28,15 +28,34 @@ def _remove_target(target: Path) -> bool:
     return not os.path.lexists(target)
 
 
+def _remove_empty_parents(base: Path, target: Path) -> None:
+    stop = base / "searches"
+    current = target.parent
+    while current == stop or stop in current.parents:
+        if is_link(current) or not current.is_dir():
+            return
+        try:
+            current.rmdir()
+        except OSError:
+            return
+        if current == stop:
+            return
+        current = current.parent
+
+
 def remove_task_folder(
     data_path: Path, task_id: int, result_folder: str | None
 ) -> bool:
     if result_folder is None:
         return True
-    target = resolve_task_folder(data_path, task_id, result_folder)
+    base = Path(data_path)
+    target = resolve_task_folder(base, task_id, result_folder)
     if target is None:
         return False
-    return _remove_target(target)
+    removed = _remove_target(target)
+    if removed:
+        _remove_empty_parents(base, target)
+    return removed
 
 
 def remove_pending_task_folders(data_path: Path) -> tuple[Path, ...]:
@@ -49,11 +68,13 @@ def remove_pending_task_folders(data_path: Path) -> tuple[Path, ...]:
         if target is None:
             continue
         if not os.path.lexists(target):
+            _remove_empty_parents(base, target)
             clear_pending_folder_task(base, task_id)
             continue
         if _remove_target(target):
             if os.path.lexists(target):
                 continue
+            _remove_empty_parents(base, target)
             removed.append(target)
             clear_pending_folder_task(base, task_id)
     return tuple(removed)
