@@ -36,6 +36,13 @@ CSV_COLUMNS = [
     "reason",
 ]
 TWO_ROUNDS = {"exit_modes": ["no_signal_exit", "opposite_signal"]}
+CSV_FIELDS = tuple(CSV_COLUMNS)
+
+
+def csv_view(line):
+    view = {name: line[name] for name in CSV_COLUMNS if name in line}
+    view["window"] = line["window"]
+    return view
 
 
 class Quiet:
@@ -67,6 +74,9 @@ def expected_lines(project, task_id):
             continue
         stored = read_round(folder, row.round_key)
         regions = stored.regions
+        timeframe, direction, stop_type, target_type, exit_mode = row.round_key.split(
+            ":"
+        )
         for line_index, line in enumerate(stored.lines):
             leader = line.leader
             parameters = {
@@ -81,8 +91,15 @@ def expected_lines(project, task_id):
             target_value = regions["gene_target"][leader]
             expected.append(
                 {
+                    "id": f"{row.round_number}-{line_index}",
+                    "family_id": None,
                     "round": row.round_number,
                     "round_key": row.round_key,
+                    "timeframe": timeframe,
+                    "direction": direction,
+                    "stop_type": stop_type,
+                    "target_type": target_type,
+                    "exit_mode": exit_mode,
                     "parameters": parameters,
                     "stop": int(stop_value)
                     if float(stop_value).is_integer()
@@ -153,7 +170,7 @@ def parse_csv(path, header=True):
     return parsed
 
 
-def rewrite_parquet(path, query, params):
+def rewrite_parquet(path, query, params, metadata_override=None):
     with duckdb.connect(":memory:") as connection:
         rows = connection.execute(
             "SELECT key, value FROM parquet_kv_metadata(?)", [str(path)]
@@ -163,6 +180,8 @@ def rewrite_parquet(path, query, params):
             metadata[key.decode("utf-8") if isinstance(key, bytes) else str(key)] = (
                 value.decode("utf-8") if isinstance(value, bytes) else str(value)
             )
+        if metadata_override:
+            metadata.update(metadata_override)
         parts = []
         for key, value in metadata.items():
             escaped = value.replace("'", "''")

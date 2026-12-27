@@ -91,6 +91,42 @@ def test_results_and_export_json_errors_and_text(run, tmp_path, monkeypatch):
     assert payload["task_id"] == task.id
     assert payload["rounds_finished"] == 2
     assert payload["lines"]
+    line = payload["lines"][0]
+    assert set(line) >= {
+        "id",
+        "timeframe",
+        "direction",
+        "stop_type",
+        "target_type",
+        "exit_mode",
+    }
+    assert line["id"] == f"{line['round']}-{line['id'].split('-')[1]}"
+    assert line["round_key"].split(":") == [
+        line["timeframe"],
+        line["direction"],
+        line["stop_type"],
+        line["target_type"],
+        line["exit_mode"],
+    ]
+    code, out, err = run(
+        [
+            "search",
+            "results",
+            str(task.id),
+            "--page",
+            "9223372036854775807",
+            "--page-size",
+            "200",
+        ],
+        project.root,
+    )
+    assert (code, err) == (0, "")
+    huge = json.loads(out)
+    assert huge["page"] == 9223372036854775807
+    assert huge["page_size"] == 200
+    assert huge["total_lines"] == payload["total_lines"]
+    assert huge["total_pages"] == 1
+    assert huge["lines"] == []
     target = tmp_path / "answer.csv"
     code, out, err = run(
         [
@@ -123,6 +159,12 @@ def test_results_and_export_json_errors_and_text(run, tmp_path, monkeypatch):
     lines = out.splitlines()
     assert all(len(line) <= 34 for line in lines)
     assert "round" in out.lower()
+    monkeypatch.setenv("COLUMNS", "180")
+    code, out, err = run(["search", "results", str(task.id), "--text"], project.root)
+    assert (code, err) == (0, "")
+    assert "timeframe" in out.lower()
+    assert "exit_mode" in out.lower()
+    assert all(len(line) <= 180 for line in out.splitlines())
     code, out, err = run(["search", "results", "999", "--text"], project.root)
     assert (code, out) == (1, "")
     assert json.loads(err)["code"] == "task_not_found"
