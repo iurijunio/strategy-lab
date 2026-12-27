@@ -79,6 +79,20 @@ DYNAMIC_CODE_CALLERS = {
         "arg0",
         "code",
     ),
+    (
+        "strategy_lab/api/attempts.py",
+        "delete_attempts_route",
+        "SlabError",
+        "arg0",
+        "exc.code",
+    ),
+    (
+        "strategy_lab/api/results.py",
+        "_with_hint",
+        "SlabError",
+        "arg0",
+        "error.code",
+    ),
 }
 POSITIONAL_CODE_ARGS = {"file_lock": 1, "finish_failure": 2}
 KEYWORD_CODE_ARGS = {

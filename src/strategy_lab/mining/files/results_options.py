@@ -2,6 +2,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 import math
 import re
+import sys
 from typing import Any
 
 from strategy_lab.errors import SlabError
@@ -55,6 +56,7 @@ _TIMEFRAME = re.compile(r"M([1-9][0-9]{0,3})")
 _PARAMETER_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
+_DIGIT_LIMIT = sys.get_int_max_str_digits()
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +89,17 @@ def usage_error(name: str, message: str) -> SlabError:
 def _parse_int(text: str, name: str) -> int:
     if _INTEGER.fullmatch(text) is None:
         raise usage_error(name, f"Parameter '{name}' must be an integer.")
-    value = int(text)
+    digits = text[1:] if text[:1] in "+-" else text
+    if _DIGIT_LIMIT and len(digits) > _DIGIT_LIMIT:
+        raise usage_error(name, f"Parameter '{name}' is out of range.")
+    significant = digits.lstrip("0")
+    if len(significant) > 19:
+        raise usage_error(name, f"Parameter '{name}' is out of range.")
+    if not significant:
+        return 0
+    value = int(significant)
+    if text.startswith("-"):
+        value = -value
     if value < _INT64_MIN or value > _INT64_MAX:
         raise usage_error(name, f"Parameter '{name}' is out of range.")
     return value

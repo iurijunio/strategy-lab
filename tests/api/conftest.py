@@ -83,3 +83,13 @@ def snapshot():
 def client(make_app):
     with TestClient(make_app(), base_url="http://127.0.0.1") as test_client:
         yield test_client
+
+
+@pytest.fixture(scope="session")
+def api_multi(tmp_path_factory):
+    jobs_tests = Path(__file__).resolve().parents[1] / "jobs"
+    if str(jobs_tests) not in sys.path:
+        sys.path.insert(0, str(jobs_tests))
+    from results_multi import build_multi_project
+
+    return build_multi_project(tmp_path_factory.mktemp("api-multi"))

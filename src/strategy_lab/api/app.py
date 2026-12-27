@@ -6,7 +6,16 @@ from typing import Any, Callable
 
 from fastapi import FastAPI
 
-from strategy_lab.api import configs, device, health, jobs, searches, worker
+from strategy_lab.api import (
+    attempts,
+    configs,
+    device,
+    health,
+    jobs,
+    results,
+    searches,
+    worker,
+)
 from strategy_lab.api.errors import install_error_handlers
 from strategy_lab.api.json_body import install_json_body
 from strategy_lab.api.protection import install_protection
@@ -59,6 +68,8 @@ def create_app(
     app.include_router(device.router, prefix=API_PREFIX)
     app.include_router(configs.router, prefix=API_PREFIX)
     app.include_router(searches.router, prefix=API_PREFIX)
+    app.include_router(results.router, prefix=API_PREFIX)
+    app.include_router(attempts.router, prefix=API_PREFIX)
     app.include_router(worker.router, prefix=API_PREFIX)
     app.include_router(jobs.router, prefix=API_PREFIX)
     return app

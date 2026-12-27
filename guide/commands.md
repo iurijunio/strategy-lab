@@ -221,7 +221,7 @@ A deleted attempt row never returns, including after resuming the task: finished
 
 `slab api` starts the HTTP API in the foreground, using the `api` configuration: `host`, `port` and `allowed_origins`. A configuration change applies only after the API is reopened. Ctrl+C closes it cleanly. A busy port or a second API fails with `api_port_in_use` as JSON. Closing the API stops the queue watcher and never stops the worker it opened.
 
-The API base path is `/api/v1`; the OpenAPI description stays at `/openapi.json`, outside the base path. The `/docs`, `/redoc` and `/docs/oauth2-redirect` pages are disabled and answer `404` with `route_not_found`. For every route, field, error shape, origin rule and a JavaScript example, see [api.md](api.md).
+The API base path is `/api/v1`; the OpenAPI description stays at `/openapi.json`, outside the base path. The `/docs`, `/redoc` and `/docs/oauth2-redirect` pages are disabled and answer `404` with `route_not_found`. For routes, fields, error shape, origin rule and a JavaScript example, see [api.md](api.md). For result lines, one opened line and attempts, see [api-results.md](api-results.md).
 
 ### Startup with Windows
 

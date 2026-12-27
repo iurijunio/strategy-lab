@@ -34,6 +34,21 @@ def run(capsys):
     return invoke
 
 
+def test_search_results_huge_integer_arguments_are_usage_error(tmp_path, run):
+    huge = "9" * 4301
+    for argv in (
+        ["search", "results", "1", "--page", huge],
+        ["search", "results", "1", "--round", huge],
+        ["search", "results", "1", "--page-size", huge],
+    ):
+        code, out, err = run(argv, tmp_path)
+        assert code == 2
+        assert out == ""
+        payload = json.loads(err)
+        assert payload["code"] == "usage_error"
+        assert payload["message"] and payload["hint"]
+
+
 def test_search_plan_answers_without_candles(tmp_path, run):
     root = project_copy(tmp_path)
     code, out, err = run(["search", "plan", "channel_breakout", "win"], root)

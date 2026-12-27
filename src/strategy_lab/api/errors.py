@@ -49,6 +49,16 @@ ERROR_STATUS: dict[str, int] = {
     "worker_start_failed": 500,
     "round_file_corrupted": 500,
     "api_port_in_use": 500,
+    "query_memory_limit": 500,
+    "wait_timeout": 500,
+    "round_format_unsupported": 500,
+    "schema_invalid": 500,
+    "schema_unsupported": 500,
+    "wal_unavailable": 500,
+    "sqlite_unsupported": 500,
+    "data_path_unusable": 500,
+    "candles_corrupted": 500,
+    "holdout_unavailable": 500,
 }
 
 

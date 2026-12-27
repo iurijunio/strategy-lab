@@ -22,9 +22,10 @@ def parse_json_body(raw: bytes) -> Any:
     try:
         return strict_json_loads(text)
     except DuplicateField as duplicate:
+        field = _safe_field(duplicate.field)
         raise _invalid(
-            f"Field '{duplicate.field}' appears more than once in the request body.",
-            duplicate.field,
+            f"Field '{field}' appears more than once in the request body.",
+            field,
         ) from None
     except InvalidConstant as invalid:
         raise _invalid(
@@ -110,6 +111,14 @@ def _check_depth(text: str) -> None:
                 raise _invalid("JSON in the request body is nested too deeply.")
         elif char in "]}":
             depth -= 1
+
+
+def _safe_field(text: str) -> str:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return text.encode("utf-8", "backslashreplace").decode("ascii")
+    return text
 
 
 def _invalid(message: str, field: str | None = None) -> SlabError:

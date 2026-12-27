@@ -44,4 +44,5 @@ Agents: read the page that matches the task before acting.
 | Run a command, read an answer or handle an error | [guide/commands.md](guide/commands.md) |
 | Change a limit or any other value | [guide/configuration.md](guide/configuration.md) |
 | Call the HTTP API or build the frontend | [guide/api.md](guide/api.md) |
+| Read result lines, one line or attempts through the API | [guide/api-results.md](guide/api-results.md) |
 | Find where something lives or change code | [guide/architecture.md](guide/architecture.md) |

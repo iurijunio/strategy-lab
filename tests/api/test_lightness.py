@@ -78,7 +78,38 @@ bad = sorted(
     or name == "strategy_lab.cli"
     or name.startswith("strategy_lab.cli.")
 )
-print("LIGHT:" + json.dumps({"statuses": statuses, "bad": bad}))
+result_statuses = {
+    "lines": client.get("/api/v1/searches/999/lines").status_code,
+    "line_bad": client.get("/api/v1/searches/999/lines/bad").status_code,
+    "attempts": client.get("/api/v1/attempts").status_code,
+    "delete_empty": client.post(
+        "/api/v1/attempts/delete", json={}, headers=headers
+    ).status_code,
+    "delete_unconfirmed": client.post(
+        "/api/v1/attempts/delete",
+        json={"strategy": "x"},
+        headers=headers,
+    ).status_code,
+}
+heavy = sorted(
+    name
+    for name in list(sys.modules)
+    if name in {"numba", "llvmlite", "ribs"}
+    or name.startswith(("numba.", "llvmlite.", "ribs."))
+    or name == "strategy_lab.cli"
+    or name.startswith("strategy_lab.cli.")
+)
+print(
+    "LIGHT:"
+    + json.dumps(
+        {
+            "statuses": statuses,
+            "bad": bad,
+            "result_statuses": result_statuses,
+            "heavy": heavy,
+        }
+    )
+)
 """
 
 
@@ -121,3 +152,11 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
         "openapi": 200,
     }
     assert answer["bad"] == []
+    assert answer["result_statuses"] == {
+        "lines": 404,
+        "line_bad": 404,
+        "attempts": 200,
+        "delete_empty": 400,
+        "delete_unconfirmed": 409,
+    }
+    assert answer["heavy"] == []
