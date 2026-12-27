@@ -60,6 +60,20 @@ DYNAMIC_CODE_CALLERS = {
         "arg0",
         "exc.code",
     ),
+    (
+        "strategy_lab/jobs/manage/line.py",
+        "_round_error",
+        "SlabError",
+        "arg0",
+        "exc.code",
+    ),
+    (
+        "strategy_lab/jobs/manage/line_process.py",
+        "_error_from_child",
+        "SlabError",
+        "arg0",
+        "code",
+    ),
 }
 POSITIONAL_CODE_ARGS = {"file_lock": 1, "finish_failure": 2}
 KEYWORD_CODE_ARGS = {

@@ -9,6 +9,7 @@ from strategy_lab.cli.text import (
     write_text,
 )
 from strategy_lab.errors import SlabError
+from strategy_lab.jobs.manage.line_process import open_line
 from strategy_lab.jobs.manage.results import export_search_results, search_results
 from strategy_lab.jobs.manage.start import start_search
 from strategy_lab.mining.planning.plan import plan_payload, search_plan
@@ -21,6 +22,8 @@ def run_search(args: Namespace, root: Path) -> dict[str, Any] | None:
         return plan_payload(plan)
     if action == "start":
         return start_search(root, args.strategy, args.instrument)
+    if action == "line":
+        return open_line(root, args.task, args.line_id)
     if action == "results":
         payload = search_results(
             root,

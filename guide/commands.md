@@ -36,6 +36,7 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab search start <strategy> <instrument>` | checks strategy, instrument, configuration and plan, then queues a search task |
 | `slab search results <task>` | shows the final list in pages; `--text` prints a table |
 | `slab search export <task> <file>` | writes the final list as CSV, one round or all |
+| `slab search line <task> <line id>` | recomputes one line in another process and shows its trades and equity |
 | `slab jobs list` | lists tasks in queue order with rounds and progress; `--text` prints a table |
 | `slab jobs show <task>` | shows one task, its rounds and progress; `--text` prints a table |
 | `slab jobs pause <task>` | pauses a queued task or asks a running task to pause |
@@ -146,6 +147,8 @@ A missing, damaged or unsupported round file fails with `round_file_not_found`, 
 ```json
 {"status": "ok", "task_id": 1, "strategy": "channel_breakout", "instrument": "win", "file": "list.csv", "lines": 1, "round": null, "sweep_only": false, "replaced": false, "rounds_finished": 2, "rounds_total": 2}
 ```
+
+`slab search line <task> <line id>` recomputes one line in another process with the task's pinned configuration and candles before the holdout cut. Parameters, stop, target, window and weekdays come from the line. It answers with `line`, `check`, `trades` and `equity`. `check` compares the stored and recomputed trades, net, drawdown and best FR with a relative tolerance of 1e-9. It also reports `code_changed` when the code differs from the task's signature. A malformed or unknown id fails with `line_not_found`; an unfinished round fails with `round_not_finished`. A calculation that runs too long fails with `wait_timeout`, and a child failure fails with `internal_error`.
 
 ## Jobs
 
@@ -290,6 +293,7 @@ When the API runs without a window, its output and startup errors go to `data_pa
 | `schema_unsupported` | the database was created by a newer version of the program | use the newer version of the program and do not delete the database |
 | `schema_invalid` | the database file is damaged, a table or column is missing, or a task holds invalid JSON (the error carries `task_id` for a damaged task) | restore the database from a backup, delete the damaged task or move the damaged file aside and import the candles again |
 | `task_not_found` | no task exists with that id | list the jobs and use an existing task id |
+| `line_not_found` | the line id is malformed or no line with it exists in the task | use a line id from `slab search results` |
 | `round_file_not_found` | a stored round file is missing | run the round again to store its files |
 | `round_file_corrupted` | a stored round file is truncated, foreign or has the wrong layout | delete the round files and run the round again |
 | `round_format_unsupported` | the stored round uses another format version | use the program version that wrote the round |
@@ -301,7 +305,7 @@ When the API runs without a window, its output and startup errors go to `data_pa
 | `task_state_invalid` | the task is not in a state that allows the action | wait for it to finish or choose a paused or failed task |
 | `query_memory_limit` | the results or export query ran out of memory | close other programs, narrow the query with `--round` or `--sweep`, or free space in the system temp folder |
 | `memory_limit` | process memory passed `max_memory_mb` | raise `max_memory_mb` in `configs/device.json` or run fewer tasks |
-| `wait_timeout` | `slab jobs wait --timeout` finished before the task stopped; for a queued task with no worker, the hint says no worker has taken the queue yet | start `slab worker` or increase `--timeout` |
+| `wait_timeout` | `slab jobs wait --timeout` finished before the task stopped, or opening a line in `slab search line` took too long; for a queued task with no worker, the hint says no worker has taken the queue yet | start `slab worker` or increase `--timeout` |
 | `round_not_finished` | the requested `--round` has not finished yet | wait for the round or omit `--round` |
 | `confirmation_required` | `slab attempts delete` was called without `--yes`; nothing was deleted | repeat the same command with `--yes`; `count` and `effect` describe the deletion |
 | `export_file_exists` | `slab search export` destination already exists | choose another file or pass `--replace` |
