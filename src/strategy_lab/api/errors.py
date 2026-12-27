@@ -1,13 +1,21 @@
 import logging
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from strategy_lab.config.paths import project_root
 from strategy_lab.errors import SlabError
 
 logger = logging.getLogger("strategy_lab.api")
+_ERROR_LOG_PREFIX = "Unhandled error while serving API request"
+_ERROR_MESSAGE_LIMIT = 200
+_ERROR_TYPE_LIMIT = 48
+_ERROR_LOCATION_LIMIT = 96
+_UNPRINTABLE = "<unprintable>"
+_PROJECT_ROOT = project_root()
 
 ERROR_STATUS: dict[str, int] = {
     "usage_error": 400,
@@ -117,5 +125,99 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unexpected_error_handler(request: Request, exc: Exception):
-        logger.exception("Unhandled error while serving API request")
+        log_unhandled_error(exc)
         return error_response(internal_error())
+
+
+def log_unhandled_error(exc: BaseException) -> None:
+    try:
+        line = _unhandled_error_line(exc)
+    except Exception:
+        line = f"{_ERROR_LOG_PREFIX}: {_UNPRINTABLE}"
+    try:
+        logger.error(line)
+    except Exception:
+        pass
+
+
+def _unhandled_error_line(exc: BaseException) -> str:
+    error_type = _limited_text(type(exc).__name__, _ERROR_TYPE_LIMIT)
+    message = _limited_text(_read_message(exc), _ERROR_MESSAGE_LIMIT)
+    line = f"{_ERROR_LOG_PREFIX}: {error_type}: {message}"
+    location = _last_frame_location(exc)
+    if location is not None:
+        shortened = _limited_text(location, _ERROR_LOCATION_LIMIT, keep_end=True)
+        line += f" at {shortened}"
+    return line
+
+
+def _read_message(exc: BaseException) -> str:
+    try:
+        text = str(exc)
+    except Exception:
+        return _UNPRINTABLE
+    if not isinstance(text, str):
+        return _UNPRINTABLE
+    return text
+
+
+def _limited_text(text: str, limit: int, *, keep_end: bool = False) -> str:
+    chars = reversed(text) if keep_end else text
+    pieces = []
+    length = 0
+    for char in chars:
+        token = _escape_char(char)
+        if length + len(token) > limit:
+            break
+        pieces.append(token)
+        length += len(token)
+    if keep_end:
+        pieces.reverse()
+    return "".join(pieces)
+
+
+def _escape_char(char: str) -> str:
+    if char == "\n":
+        return "\\n"
+    if char == "\r":
+        return "\\r"
+    if char == "\t":
+        return "\\t"
+    code = ord(char)
+    if code < 32 or 127 <= code < 160:
+        return f"\\x{code:02x}"
+    if code in (0x2028, 0x2029) or 0xD800 <= code <= 0xDFFF:
+        return f"\\u{code:04x}"
+    return char
+
+
+def _last_frame_location(exc: BaseException) -> str | None:
+    frames = []
+    traceback = exc.__traceback__
+    while traceback is not None:
+        filename = traceback.tb_frame.f_code.co_filename
+        frames.append((filename, traceback.tb_lineno))
+        traceback = traceback.tb_next
+    if not frames:
+        return None
+    for filename, lineno in reversed(frames):
+        relative = _project_relative_path(filename)
+        if relative is not None:
+            return f"{relative}:{lineno}"
+    filename, lineno = frames[-1]
+    return f"{Path(filename).name}:{lineno}"
+
+
+def _project_relative_path(filename: str) -> str | None:
+    if not filename:
+        return None
+    try:
+        path = Path(filename).resolve()
+        relative = path.relative_to(_PROJECT_ROOT)
+    except (OSError, ValueError):
+        return None
+    if not path.is_file():
+        return None
+    if any(part.startswith(".") or part == "site-packages" for part in relative.parts):
+        return None
+    return relative.as_posix()

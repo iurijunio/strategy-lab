@@ -91,3 +91,38 @@ class SearchCreated(BaseModel):
     total_rounds: int
     warnings: list[WarningItem]
     worker: WorkerState
+
+
+class ConfigItem(BaseModel):
+    name: str
+    factory_file: str | None
+    user_file: str
+    user_file_exists: bool
+
+
+class ConfigsResponse(BaseModel):
+    configs: list[ConfigItem]
+
+
+class ConfigField(BaseModel):
+    value: Any
+    origin: Literal["user", "factory"]
+    description: str
+    example: Any
+
+
+class ConfigResponse(BaseModel):
+    name: str
+    fields: dict[str, ConfigField]
+
+
+class ConfigPatchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    changes: dict[str, Any]
+
+
+class ConfigResetBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fields: list[str] | None = None

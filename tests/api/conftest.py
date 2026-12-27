@@ -34,6 +34,21 @@ def make_app(project):
 
 
 @pytest.fixture
+def snapshot():
+    def take(root):
+        result = {}
+        for path in sorted(root.rglob("*")):
+            relative = path.relative_to(root).as_posix()
+            if path.is_file():
+                result[relative] = path.read_bytes()
+            elif path.is_dir():
+                result[relative] = "dir"
+        return result
+
+    return take
+
+
+@pytest.fixture
 def client(make_app):
     with TestClient(make_app(), base_url="http://127.0.0.1") as test_client:
         yield test_client

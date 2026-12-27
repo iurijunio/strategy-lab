@@ -20,9 +20,21 @@ from strategy_lab.api import server
 app = create_app(root)
 headers = {"X-Slab-Client": "1"}
 with TestClient(app, base_url="http://127.0.0.1") as client:
+    headers = {"X-Slab-Client": "1", "Content-Type": "application/json"}
     statuses = {
         "health": client.get("/api/v1/health").status_code,
         "device": client.get("/api/v1/device").status_code,
+        "configs": client.get("/api/v1/configs").status_code,
+        "config": client.get("/api/v1/config?name=device").status_code,
+        "schema": client.get("/api/v1/config/schema?name=device").status_code,
+        "patch": client.patch(
+            "/api/v1/config?name=device",
+            json={"changes": {"max_parallel_jobs": 2}},
+            headers=headers,
+        ).status_code,
+        "reset": client.post(
+            "/api/v1/config/reset?name=device", json={}, headers=headers
+        ).status_code,
         "strategies": client.get("/api/v1/strategies").status_code,
         "plan": client.post(
             "/api/v1/searches/plan",
@@ -72,6 +84,11 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
     assert answer["statuses"] == {
         "health": 200,
         "device": 200,
+        "configs": 200,
+        "config": 200,
+        "schema": 200,
+        "patch": 200,
+        "reset": 200,
         "strategies": 200,
         "plan": 200,
         "searches": 200,

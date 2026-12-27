@@ -1,4 +1,3 @@
-import hashlib
 import json
 
 from strategy_lab.config.models import DeviceConfig
@@ -10,17 +9,6 @@ TOP_FIELDS = {
     "total_memory_mb": int,
     "device": dict,
 }
-
-
-def snapshot(root):
-    files = {}
-    for path in sorted(root.rglob("*")):
-        relative = path.relative_to(root).as_posix()
-        if path.is_file():
-            files[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
-        elif path.is_dir():
-            files[relative] = "dir"
-    return files
 
 
 def test_device_fields_and_types(client, project, monkeypatch):
@@ -57,7 +45,7 @@ def test_device_shows_user_values_and_origins(client, project):
     assert payload["device"]["data_path"]["origin"] == "factory"
 
 
-def test_get_endpoints_never_create_or_change_files(client, project):
+def test_get_endpoints_never_create_or_change_files(client, project, snapshot):
     before = snapshot(project)
     for path in ("/api/v1/health", "/api/v1/device", "/openapi.json"):
         assert client.get(path).status_code == 200

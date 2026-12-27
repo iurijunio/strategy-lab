@@ -45,6 +45,26 @@ def test_malformed_body_uses_usage_error_and_creates_nothing(
 
 
 @pytest.mark.parametrize("path", SEARCH_PATHS)
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"strategy": "channel_breakout", "strategy": "channel_breakout", "instrument": "win"}',
+        '{"strategy": "channel_breakout", "instrument": "win", "changes": {"search": {"directions": ["long"], "directions": ["both"]}}}',
+    ],
+)
+def test_duplicate_body_keys_are_usage_error_and_create_no_task(
+    client, project, path, raw
+):
+    response = raw_post(client, path, raw, HEADERS)
+    assert response.status_code == 400
+    payload = response.json()
+    assert payload["code"] == "usage_error"
+    assert payload["message"] and payload["hint"]
+    assert "detail" not in payload
+    assert not (project / "data").exists()
+
+
+@pytest.mark.parametrize("path", SEARCH_PATHS)
 @pytest.mark.parametrize(("changes", "code", "field"), CONFIG_ERROR_CASES)
 def test_config_errors_use_contract_codes_and_create_nothing(
     client, project, path, changes, code, field
