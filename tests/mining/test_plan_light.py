@@ -13,10 +13,20 @@ from pathlib import Path
 root = Path(sys.argv[1])
 from strategy_lab import strategies as registry
 from strategy_lab.config.load import load_config
+from strategy_lab.jobs.manage.start import start_search
 from strategy_lab.mining.planning.plan import plan_payload, search_plan
 
 plan = search_plan(root, "channel_breakout", "win")
 payload = plan_payload(plan)
+changes = {"search": {"directions": ["long", "short"]}}
+changed = plan_payload(search_plan(root, "channel_breakout", "win", changes))
+started = start_search(
+    root,
+    "channel_breakout",
+    "win",
+    changes,
+    run_requested=True,
+)
 names = [
     "device",
     "import",
@@ -34,6 +44,8 @@ print(
     + json.dumps(
         {
             "rounds": payload["total_rounds"],
+            "changed_rounds": changed["total_rounds"],
+            "started_rounds": started["total_rounds"],
             "loaded": loaded,
             "declarations": declarations,
             "bad": bad,
@@ -61,6 +73,8 @@ def test_plan_config_and_declarations_do_not_import_numba_or_ribs(tmp_path):
     assert marker, result.stdout
     answer = json.loads(marker[-1][len("LIGHT:") :])
     assert answer["rounds"] == 182
+    assert answer["changed_rounds"] == answer["started_rounds"]
+    assert answer["started_rounds"] < answer["rounds"]
     assert all(answer["loaded"].values())
     assert answer["declarations"] == ["channel_breakout"]
     assert answer["bad"] == []

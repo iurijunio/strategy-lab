@@ -9,7 +9,12 @@ from strategy_lab.config.instruments import (
     instrument_not_found,
     is_instrument_config,
 )
-from strategy_lab.config.load import LoadedConfig, load_config, load_factory_model
+from strategy_lab.config.load import (
+    LoadedConfig,
+    load_config,
+    load_factory_model,
+    loaded_from_data,
+)
 from strategy_lab.config.lock import config_lock
 from strategy_lab.config.paths import factory_path, user_path
 from strategy_lab.config.read import read_config_file
@@ -35,6 +40,16 @@ def patch_values(root: Path, name: str, changes: Mapping[str, Any]) -> LoadedCon
     return _write_fields(root, name, user_label, edits)
 
 
+def preview_values(root: Path, name: str, changes: Mapping[str, Any]) -> LoadedConfig:
+    model_for(name)
+    user_label = f"configs/{name}.json"
+    if not changes:
+        return load_config(root, name)
+    edits = [([field], value) for field, value in changes.items()]
+    candidate = _prepare_fields(root, name, user_label, edits)
+    return loaded_from_data(root, name, candidate, file=user_label)
+
+
 def reset_value(root: Path, name: str, field: str) -> LoadedConfig:
     user_label = f"configs/{name}.json"
     parts = _check_field(name, field, file=user_label)
@@ -47,7 +62,7 @@ def reset_values(root: Path, name: str, fields: Sequence[str]) -> LoadedConfig:
     removals: list[list[str]] = []
     for field in fields:
         if field not in model_cls.model_fields:
-            raise _unknown_field(model_cls, field, file=user_label)
+            raise unknown_field_error(model_cls, field, file=user_label)
         removals.append([field])
     if not removals:
         return load_config(root, name)
@@ -168,11 +183,11 @@ def _check_field(name: str, field: str, *, file: str) -> list[str]:
     parts = field.split(".")
     top = parts[0]
     if top not in model_cls.model_fields or any(not part for part in parts):
-        raise _unknown_field(model_cls, field, file=file)
+        raise unknown_field_error(model_cls, field, file=file)
     return parts
 
 
-def _unknown_field(model_cls, field: str, *, file: str) -> SlabError:
+def unknown_field_error(model_cls, field: str, *, file: str) -> SlabError:
     return SlabError(
         "config_unknown_field",
         f"Unknown field '{field}' in '{file}'.",

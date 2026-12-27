@@ -236,6 +236,50 @@ def test_jobs_text_tables_with_long_names_in_narrow_terminal(
     assert "done" in out.lower()
 
 
+def test_cli_search_start_stores_request_click_config_and_no_run_request(run, tmp_path):
+    project = make_project(tmp_path, candles=False, marker=False)
+    code, out, err = run(["search", "start", STRATEGY_NAME, INSTRUMENT], project.root)
+    assert (code, err) == (0, "")
+    payload = json.loads(out)
+    assert set(payload) == {
+        "status",
+        "id",
+        "strategy",
+        "instrument",
+        "state",
+        "total_rounds",
+        "warnings",
+        "run",
+        "message",
+    }
+    task = get_task(project.data_path, payload["id"])
+    assert task.request == {
+        "strategy": STRATEGY_NAME,
+        "instrument": INSTRUMENT,
+        "changes": {},
+    }
+    assert task.click_configuration is not None
+    assert task.click_configuration["search"]["directions"] == ["long"]
+    assert task.run_requested is False
+
+
+def test_cli_resume_clears_run_requested_on_task_that_had_it_true(run, tmp_path):
+    project = make_project(tmp_path, candles=False, marker=False)
+    task = create_task(
+        project.data_path,
+        "search",
+        STRATEGY_NAME,
+        INSTRUMENT,
+        run_requested=True,
+    )
+    assert change_state(project.data_path, task.id, "queued", "paused")
+    assert get_task(project.data_path, task.id).run_requested is True
+    code, out, err = run(["jobs", "resume", str(task.id)], project.root)
+    assert (code, err) == (0, "")
+    assert json.loads(out)["state"] == "queued"
+    assert get_task(project.data_path, task.id).run_requested is False
+
+
 def test_search_results_text_with_long_names_narrow(run, tmp_path, monkeypatch):
     project = make_project(tmp_path, strategy=TWO_ROUNDS)
     task = run_search(project)

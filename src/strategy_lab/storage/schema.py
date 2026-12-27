@@ -120,4 +120,10 @@ MIGRATIONS = {
         """,
     ),
     3: ("ALTER TABLE pending_task_folders ADD COLUMN result_folder TEXT",),
+    4: (
+        "ALTER TABLE tasks ADD COLUMN request_json TEXT",
+        "ALTER TABLE tasks ADD COLUMN click_configuration_json TEXT",
+        "ALTER TABLE tasks ADD COLUMN run_requested INTEGER NOT NULL DEFAULT 0 "
+        "CHECK (run_requested IN (0, 1))",
+    ),
 }

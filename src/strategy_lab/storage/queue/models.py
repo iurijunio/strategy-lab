@@ -36,6 +36,9 @@ class Task:
     candle_signature: str | None
     total_rounds: int | None
     result_folder: str | None
+    request: dict[str, Any] | None
+    click_configuration: dict[str, Any] | None
+    run_requested: bool
 
 
 @dataclass(frozen=True)

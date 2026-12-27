@@ -29,6 +29,9 @@ def make_missing_column(path, table, column):
         ("task_candle_files", "clock_offset_minutes"),
         ("candle_files", "signature"),
         ("tasks", "holdout_cut"),
+        ("tasks", "request_json"),
+        ("tasks", "click_configuration_json"),
+        ("tasks", "run_requested"),
     ],
 )
 def test_schema_version_missing_column_is_refused_without_changing_file(

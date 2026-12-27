@@ -1,4 +1,3 @@
-import json
 import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
@@ -11,13 +10,17 @@ from strategy_lab.storage.queue.models import (
     Task,
     now_iso,
 )
-
-COLUMNS = (
-    "id, type, strategy, instrument, state, created_at, started_at, finished_at, "
-    "pending_request, failure_code, failure_message, configuration_json, "
-    "code_signature, holdout_cut, candle_signature, total_rounds, result_folder"
+from strategy_lab.storage.queue.run_requested import (
+    mark_queued_run_requested,
+    unmark_queued_run_requested,
 )
-_UNSET = object()
+from strategy_lab.storage.queue.task_rows import (
+    COLUMNS,
+    UNSET,
+    dump_configuration,
+    dump_json,
+    row_to_task,
+)
 
 
 def create_task(
@@ -32,6 +35,9 @@ def create_task(
     candle_signature: str | None = None,
     total_rounds: int | None = None,
     result_folder: str | None = None,
+    request: Mapping[str, Any] | None = None,
+    click_configuration: Mapping[str, Any] | None = None,
+    run_requested: bool = False,
     created_at: str | None = None,
 ) -> Task:
     timestamp = created_at or now_iso()
@@ -41,41 +47,45 @@ def create_task(
                 "INSERT INTO tasks ("
                 "type, strategy, instrument, state, created_at, configuration_json, "
                 "code_signature, holdout_cut, candle_signature, total_rounds, "
-                "result_folder"
-                ") VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
+                "result_folder, request_json, click_configuration_json, "
+                "run_requested"
+                ") VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     task_type,
                     strategy,
                     instrument,
                     timestamp,
-                    _dump_configuration(configuration),
+                    dump_configuration(configuration),
                     code_signature,
                     holdout_cut,
                     candle_signature,
                     total_rounds,
                     result_folder,
+                    dump_json(request),
+                    dump_json(click_configuration),
+                    int(bool(run_requested)),
                 ),
             )
             task_id = int(cursor.lastrowid)
             row = _select_task(transaction, task_id)
-    return _row_to_task(row)
+    return row_to_task(row)
 
 
 def update_task(
     data_path: Path,
     task_id: int,
     *,
-    configuration: Mapping[str, Any] | None | object = _UNSET,
-    code_signature: str | None | object = _UNSET,
-    holdout_cut: str | None | object = _UNSET,
-    candle_signature: str | None | object = _UNSET,
-    total_rounds: int | None | object = _UNSET,
-    result_folder: str | None | object = _UNSET,
+    configuration: Mapping[str, Any] | None | object = UNSET,
+    code_signature: str | None | object = UNSET,
+    holdout_cut: str | None | object = UNSET,
+    candle_signature: str | None | object = UNSET,
+    total_rounds: int | None | object = UNSET,
+    result_folder: str | None | object = UNSET,
 ) -> Task | None:
     assignments: list[str] = []
     values: list[Any] = []
     fields = (
-        ("configuration_json", _dump_configuration(configuration), configuration),
+        ("configuration_json", dump_configuration(configuration), configuration),
         ("code_signature", code_signature, code_signature),
         ("holdout_cut", holdout_cut, holdout_cut),
         ("candle_signature", candle_signature, candle_signature),
@@ -83,7 +93,7 @@ def update_task(
         ("result_folder", result_folder, result_folder),
     )
     for column, stored, original in fields:
-        if original is not _UNSET:
+        if original is not UNSET:
             assignments.append(f"{column} = ?")
             values.append(stored)
     if not assignments:
@@ -98,19 +108,19 @@ def update_task(
             if cursor.rowcount == 0:
                 return None
             row = _select_task(transaction, task_id)
-    return _row_to_task(row)
+    return row_to_task(row)
 
 
 def get_task(data_path: Path, task_id: int) -> Task | None:
     with open_database(data_path) as connection:
         row = _select_task(connection, task_id)
-    return None if row is None else _row_to_task(row)
+    return None if row is None else row_to_task(row)
 
 
 def list_tasks(data_path: Path) -> list[Task]:
     with open_database(data_path) as connection:
         rows = connection.execute(f"SELECT {COLUMNS} FROM tasks ORDER BY id").fetchall()
-    return [_row_to_task(row) for row in rows]
+    return [row_to_task(row) for row in rows]
 
 
 def next_queued_task(data_path: Path) -> Task | None:
@@ -118,7 +128,7 @@ def next_queued_task(data_path: Path) -> Task | None:
         row = connection.execute(
             f"SELECT {COLUMNS} FROM tasks WHERE state = 'queued' ORDER BY id LIMIT 1"
         ).fetchone()
-    return None if row is None else _row_to_task(row)
+    return None if row is None else row_to_task(row)
 
 
 def change_state(
@@ -129,6 +139,7 @@ def change_state(
     *,
     failure_code: str | None = None,
     failure_message: str | None = None,
+    run_requested: bool | None = None,
     now: str | None = None,
 ) -> bool:
     allowed = ALLOWED_TRANSITIONS.get(expected_state)
@@ -137,6 +148,7 @@ def change_state(
             f"Transition from {expected_state!r} to {new_state!r} is not allowed"
         )
     timestamp = now or now_iso()
+    requested = None if run_requested is None else int(bool(run_requested))
     with open_database(data_path) as connection:
         with write_transaction(connection) as transaction:
             cursor = transaction.execute(
@@ -147,7 +159,8 @@ def change_state(
                 "THEN ? ELSE NULL END, "
                 "failure_code = CASE WHEN ? = 'failed' THEN ? ELSE NULL END, "
                 "failure_message = CASE WHEN ? = 'failed' THEN ? ELSE NULL END, "
-                "pending_request = NULL "
+                "pending_request = NULL, "
+                "run_requested = COALESCE(?, run_requested) "
                 "WHERE id = ? AND state = ? "
                 "AND (pending_request IS NULL OR pending_request != 'cancel' "
                 "OR ? = 'cancelled')",
@@ -161,6 +174,7 @@ def change_state(
                     failure_code,
                     new_state,
                     failure_message,
+                    requested,
                     task_id,
                     expected_state,
                     new_state,
@@ -268,34 +282,3 @@ def _select_task(connection: sqlite3.Connection, task_id: int):
     return connection.execute(
         f"SELECT {COLUMNS} FROM tasks WHERE id = ?", (task_id,)
     ).fetchone()
-
-
-def _dump_configuration(configuration: object) -> str | None:
-    if configuration is _UNSET:
-        return None
-    if configuration is None:
-        return None
-    return json.dumps(configuration, ensure_ascii=False, sort_keys=True)
-
-
-def _row_to_task(row) -> Task:
-    configuration = None if row[11] is None else json.loads(row[11])
-    return Task(
-        id=row[0],
-        type=row[1],
-        strategy=row[2],
-        instrument=row[3],
-        state=row[4],
-        created_at=row[5],
-        started_at=row[6],
-        finished_at=row[7],
-        pending_request=row[8],
-        failure_code=row[9],
-        failure_message=row[10],
-        configuration=configuration,
-        code_signature=row[12],
-        holdout_cut=row[13],
-        candle_signature=row[14],
-        total_rounds=row[15],
-        result_folder=row[16],
-    )

@@ -107,6 +107,8 @@ An existing `configs/device.json` is never changed by `slab doctor`, byte for by
 
 `slab search plan <strategy> <instrument>` checks the strategy, search and instrument configurations, builds every round and counts its combinations. It needs no stored candles and only informs: the combination count never blocks a search.
 
+`slab search plan` and `slab search start` read the configuration under the configuration lock. They wait up to 2 seconds before `device_config_busy`. The `configs/instruments` folder must be writable; they may create its `.device.lock` file but write no configuration file.
+
 A round fixes timeframe, direction, stop type, target type and exit mode. `removed` lists combinations blocked by option locks, each with its reason and how many rounds it removed. Every round shows the allowed values of each gene in order: strategy parameters, `stop`, `target` and `window_start`.
 
 ```json
@@ -117,7 +119,7 @@ A configuration problem returns `config_invalid_value` with the `file`, `field` 
 
 ## Search tasks
 
-`slab search start <strategy> <instrument>` checks the strategy, instrument, search and strategy configurations and builds the plan before storing anything. It writes only the queued task row: the configuration copy, code signature, pinned candles and plan come from the first worker start. A second request for the same pair is a new task id, starting from zero. The answer has the task id and says `slab worker` runs it.
+`slab search start <strategy> <instrument>` checks the configurations and plan before storing anything. It writes the queued task with its request and the configuration of the moment of the queue. Code signature, pinned candles and the prepared configuration copy come from the first worker start, which uses the stored click configuration. A second request for the same pair is a new task id, starting from zero. The answer has the task id and says `slab worker` runs it.
 
 On first start a task records `result_folder` as `searches/<instrument>/<strategy>/<id 4 digits>_<YYYY-MM-DD>`, using the start day in the instrument timezone. Ids above 9999 simply use more digits. Resume keeps the recorded folder even on a later day. Each round writes two files under `<result_folder>/<timeframe>/`: `<direction>-<stop type>-<exit mode>.regions.parquet` and `.lines.parquet`, named `both-percent-reverse` for example. The target type is omitted only for `stop_multiple`; any other target type appears between the stop type and exit mode.
 
@@ -197,9 +199,9 @@ A deleted attempt row never returns, including after resuming the task: finished
 
 - Only when stderr is a terminal, it draws one block updated in place: task, strategy, instrument, state, result folder and size, memory used against `max_memory_mb`, current and total rounds, elapsed time and estimate, tests against the ceiling, new finds with the minimum FR, last rounds and warnings. Elapsed and estimate sum finished round times, so a pause does not count; without a finished round the estimate says `not available yet`.
 - The answer on stdout is JSON. Warnings from failed imports and from rounded `last_entry_time` or `forced_close_time` appear there and on the screen, also when a task is resumed. Without stored candles, the failed import fails the task.
-- The first start of a task imports candles if not yet imported on the instrument's local day, checks the strategy, pins candles and cut, then saves the configuration copy, code signature, total rounds and result folder. A warning from a failed import goes on and the search uses stored candles. The import day is recorded in `data_path/import_days/<instrument>.txt`.
+- The first start of a task imports candles if not yet imported on the instrument's local day, checks the strategy, pins candles and cut, then saves the configuration copy, code signature, total rounds and result folder. It uses the click-time configuration stored with the task; tasks from older versions read the saved files. A warning from a failed import goes on and the search uses stored candles. The import day is recorded in `data_path/import_days/<instrument>.txt`.
 - While the import lock is held, the daily import and the pin wait up to 5 minutes and then the task fails with `import_running`. Pause, cancel and Ctrl+C are answered during the wait, and other running tasks keep running. Tasks waiting for their preparation turn are blocked while one preparation runs; pause, cancel and Ctrl+C are answered during that wait too.
-- After pinning, a task fails with `source_invalid` when its pinned candles have a different `price_scale`, `timezone` or `clock_offset_minutes` from the instrument sheet, naming the fields and both values. A changed `tick_size` is allowed. The failed task keeps its pins, so delete the task, delete the stored candles and import again.
+- After pinning, a task fails with `source_invalid` when its pinned candles have a different `price_scale`, `timezone` or `clock_offset_minutes` from the task's instrument configuration, naming the fields and both values. A changed `tick_size` is allowed. The failed task keeps its pins, so delete the task, delete the stored candles and import again.
 - A round is recorded only after its two files and the SQLite record. Resuming a paused or failed task keeps finished rounds and redoes only the interrupted one; there is no new import or configuration.
 - A task above `max_memory_mb` makes the task started last fail with `memory_limit` and release its memory. If the process is still above with nothing running, the worker stops with `memory_limit` and leaves queued tasks queued.
 - Ctrl+C stops coordinators at the next batch, fails running tasks with `worker_interrupted` and leaves no partial file.
