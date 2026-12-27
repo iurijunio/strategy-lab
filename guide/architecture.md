@@ -12,7 +12,7 @@
 | `src/strategy_lab/mining/` | search planning, signal cache, round evaluation, near copies, new finds, pyribs search and round files |
 | `src/strategy_lab/platform/` | everything that depends on the operating system: hardware memory and cores, data path, file lock, links, SQLite, bounded logs and the Windows startup value |
 | `src/strategy_lab/jobs/` | task preparation, worker lock and crash recovery, search rounds, screen and job management |
-| `src/strategy_lab/api/` | HTTP API: app, protection, errors, strict JSON body check, health, device, configuration, strategy, plan and search routes, and the Windows startup command |
+| `src/strategy_lab/api/` | HTTP API: app, protection, errors, strict JSON body check, health, device, configuration, strategy, plan, search, worker and job routes, the queue watcher, and the Windows startup command |
 | `src/strategy_lab/api_entry.py` | `slab api` entry point and background API entry point, outside `cli/` and `api/` |
 | `configs/defaults/` | factory values |
 | `data/source/WIN_N/` | WIN one-minute candles, one Parquet file per year, versioned in git |
@@ -90,6 +90,20 @@ Reference trades live in `tests/reference/`: 84 cases and 204,596 trades over WI
 - Every round writes two Parquet files in the task result folder, under a timeframe subfolder. The result folder is `searches/<instrument>/<strategy>/<id 4 digits>_<YYYY-MM-DD>`, where the date is the start day in the instrument timezone. The file stem is `<direction>-<stop type>-<exit mode>`, or `<direction>-<stop type>-<target type>-<exit mode>` when the target type is not `stop_multiple`, plus `.regions.parquet` for good regions or `.lines.parquet` for final lines.
 - Round files use format version 2. `weekday_mask` sets one bit per ISO weekday, with Monday as bit 0.
 - `slab search results` and `slab search export` read finished rounds through in-memory DuckDB with a memory limit.
+
+## API queue watcher
+
+- `api/queue_watcher.py` checks the queue after each request that asks for a run and every 3 seconds inside the API process.
+- It opens one worker only when a queued task has `run_requested`, `worker.lock` is free and its own opened worker has ended.
+- Its own worker is tracked by process handle, not by the lock. A held lock never confirms the own worker.
+- While no task queued at opening reaches `running`, `done` or `failed`, the state stays `starting` with `started_at` null; `paused` and `cancelled` from queued come from the user.
+- A lock held by a poll or command only delays opening or the timeout decision to the next check.
+- At or after 60 seconds without confirmation, a free lock stops the worker and counts as `worker_start_failed`; a held lock waits for the next check.
+- A queued task cancelled, paused or deleted by the user while the worker opens is not a failed opening when the worker exits cleanly.
+- Three openings in a row with no requested task leaving the queue stop tries and keep `last_error`; a new run request or `POST /worker` restarts the count.
+- `api/worker.py` serves `GET /worker` and `POST /worker`; `api/jobs.py` serves the job routes and uses the same `jobs/manage` functions as the CLI.
+- `storage/queue/task_refs.py` holds narrow task queries that do not read JSON, used by the watcher, crash recovery and delete.
+- Closing the API stops the watcher and never stops the worker. Ctrl+C in the worker unmarks queued tasks; a crash or kill does not.
 
 ## Changing code
 

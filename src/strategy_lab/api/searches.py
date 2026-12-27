@@ -10,7 +10,6 @@ from strategy_lab.api.models import (
     SearchRequest,
     StrategiesResponse,
 )
-from strategy_lab.api.worker_state import worker_state
 from strategy_lab.config.load import load_config
 from strategy_lab.errors import SlabError
 from strategy_lab.jobs.manage.start import start_search
@@ -67,10 +66,15 @@ def create_search(request: Request, payload: SearchRequest) -> dict[str, Any]:
         changes=payload.changes,
         run_requested=payload.run,
     )
+    watcher = request.app.state.watcher
+    if payload.run:
+        worker = watcher.check_and_state(restart=True)
+    else:
+        worker = watcher.state()
     return {
         "id": started["id"],
         "state": started["state"],
         "total_rounds": started["total_rounds"],
         "warnings": started["warnings"],
-        "worker": worker_state(root),
+        "worker": worker,
     }

@@ -207,6 +207,18 @@ def list_rounds(data_path: Path, task_id: int) -> list[Round]:
     return [_row_to_round(row) for row in rows]
 
 
+def list_rounds_by_task(data_path: Path) -> dict[int, list[Round]]:
+    with open_database(data_path) as connection:
+        rows = connection.execute(
+            f"SELECT {COLUMNS} FROM rounds ORDER BY task_id, round_number"
+        ).fetchall()
+    grouped: dict[int, list[Round]] = {}
+    for row in rows:
+        item = _row_to_round(row)
+        grouped.setdefault(item.task_id, []).append(item)
+    return grouped
+
+
 def _select_round(connection, task_id: int, round_number: int):
     return connection.execute(
         f"SELECT {COLUMNS} FROM rounds WHERE task_id = ? AND round_number = ?",

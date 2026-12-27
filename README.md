@@ -4,7 +4,7 @@ Platform to mine and validate day trade strategies. It is a backend with a comma
 
 ## Status
 
-Working today: configuration files, the device check, candle import (`slab candles`), the market engine library in `src/trading_core/`, and the automatic search. `slab search start` queues a search, `slab worker` runs queued tasks, and `slab search results` and `slab search export` show or export the final list. There is no sweep yet; the API currently serves health, device, strategies, search plan and search creation.
+Working today: configuration files, the device check, candle import (`slab candles`), the market engine library in `src/trading_core/`, and the automatic search. `slab search start` queues a search, `slab worker` runs queued tasks, and `slab search results` and `slab search export` show or export the final list. There is no sweep yet; the API serves health, device, strategies, search plan, search creation, the worker state and the queue routes, and its watcher opens the worker for requests marked to run.
 
 ## Install
 

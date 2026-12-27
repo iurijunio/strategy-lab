@@ -41,6 +41,10 @@ with TestClient(app, base_url="http://127.0.0.1") as client:
             json={"strategy": "channel_breakout", "instrument": "win"},
             headers=headers,
         ).status_code,
+        "worker": client.get("/api/v1/worker").status_code,
+        "post_worker": client.post(
+            "/api/v1/worker", json={}, headers=headers
+        ).status_code,
         "searches": client.post(
             "/api/v1/searches",
             json={
@@ -49,6 +53,20 @@ with TestClient(app, base_url="http://127.0.0.1") as client:
                 "run": False,
             },
             headers=headers,
+        ).status_code,
+        "jobs": client.get("/api/v1/jobs").status_code,
+        "job": client.get("/api/v1/jobs/1").status_code,
+        "pause": client.post(
+            "/api/v1/jobs/999/pause", json={}, headers=headers
+        ).status_code,
+        "resume": client.post(
+            "/api/v1/jobs/999/resume", json={}, headers=headers
+        ).status_code,
+        "cancel": client.post(
+            "/api/v1/jobs/999/cancel", json={}, headers=headers
+        ).status_code,
+        "delete": client.delete(
+            "/api/v1/jobs/999", headers=headers
         ).status_code,
         "openapi": client.get("/openapi.json").status_code,
     }
@@ -91,7 +109,15 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
         "reset": 200,
         "strategies": 200,
         "plan": 200,
+        "worker": 200,
+        "post_worker": 200,
         "searches": 200,
+        "jobs": 200,
+        "job": 200,
+        "pause": 404,
+        "resume": 404,
+        "cancel": 404,
+        "delete": 404,
         "openapi": 200,
     }
     assert answer["bad"] == []

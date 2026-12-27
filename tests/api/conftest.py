@@ -22,12 +22,43 @@ def project(tmp_path):
 
 
 @pytest.fixture
-def make_app(project):
-    def build(allowed_origins=(), src_root=None):
+def fake_worker_opener():
+    class IdleWorker:
+        pid = 0
+
+        def is_alive(self):
+            return True
+
+        def exit_result(self):
+            return None
+
+        def stop(self):
+            pass
+
+    def open_worker(root):
+        return IdleWorker()
+
+    return open_worker
+
+
+@pytest.fixture
+def make_app(project, fake_worker_opener):
+    def build(
+        allowed_origins=(),
+        src_root=None,
+        worker_opener=None,
+        watcher_clock=None,
+        watcher_interval=3.0,
+    ):
+        if worker_opener is None:
+            worker_opener = fake_worker_opener
         return create_app(
             project,
             allowed_origins=allowed_origins,
             src_root=src_root,
+            worker_opener=worker_opener,
+            watcher_clock=watcher_clock,
+            watcher_interval=watcher_interval,
         )
 
     return build

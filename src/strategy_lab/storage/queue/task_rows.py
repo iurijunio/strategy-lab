@@ -67,4 +67,5 @@ def _task_json(row, index: int) -> Any:
             "schema_invalid",
             f"Task {row[0]} has invalid JSON in column '{column}'.",
             "Restore the database from a backup or start a new task.",
+            details={"task_id": row[0]},
         ) from None

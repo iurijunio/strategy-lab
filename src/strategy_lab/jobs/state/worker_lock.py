@@ -7,7 +7,7 @@ from strategy_lab.jobs.state.control import settle_running
 from strategy_lab.mining.files.result_folder import resolve_task_folder
 from strategy_lab.mining.files.round_files import remove_round_leftovers
 from strategy_lab.platform.file_lock import LockWait, file_lock
-from strategy_lab.storage.queue.models import Task
+from strategy_lab.storage.queue.task_refs import list_running_refs
 from strategy_lab.storage.queue.tasks import list_tasks
 
 WORKER_LOCK_NAME = "worker.lock"
@@ -83,7 +83,7 @@ def worker_lock_held(data_path: Path) -> bool:
 
 
 def recover_when_polling(data_path: Path) -> None:
-    if not any(task.state == "running" for task in list_tasks(data_path)):
+    if not list_running_refs(data_path):
         return
     try:
         _recover_with_lock(data_path, None)
@@ -95,18 +95,18 @@ def recover_when_polling(data_path: Path) -> None:
 
 def _recover_running(data_path: Path) -> list[int]:
     moved = []
-    for task in list_tasks(data_path):
-        if task.state != "running":
+    for task_id, state, _ in list_running_refs(data_path):
+        if state != "running":
             continue
         result = settle_running(
             data_path,
-            task.id,
+            task_id,
             "failed",
             failure_code="worker_crashed",
             failure_message=WORKER_CRASH_MESSAGE,
         )
-        if result in {"failed", "cancelled"} and task.id not in moved:
-            moved.append(task.id)
+        if result in {"failed", "cancelled"} and task_id not in moved:
+            moved.append(task_id)
     return moved
 
 

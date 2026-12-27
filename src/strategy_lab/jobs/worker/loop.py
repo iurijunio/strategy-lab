@@ -34,12 +34,24 @@ from strategy_lab.jobs.worker.runtime import TaskRuntime
 from strategy_lab.platform import hardware
 from strategy_lab.platform.data_path import prepare_data_path, resolve_data_path
 from strategy_lab.platform.temp_cleanup import remove_stale_duckdb_folders
+from strategy_lab.storage.database import DATABASE_FILENAME
+from strategy_lab.storage.queue.run_requested import unmark_queued_run_requested
 from strategy_lab.storage.queue.tasks import (
     change_state,
     next_queued_task,
 )
 
 POLL_SECONDS = 0.05
+
+
+def _unmark_on_interrupt(data_path: Path | None) -> None:
+    if data_path is None:
+        return
+    try:
+        if (Path(data_path) / DATABASE_FILENAME).is_file():
+            unmark_queued_run_requested(data_path)
+    except SlabError:
+        pass
 
 
 def run_worker(
@@ -49,6 +61,7 @@ def run_worker(
     width: int | None = None,
     signature: str | None = None,
 ) -> dict[str, Any]:
+    data_path: Path | None = None
     try:
         root = Path(root)
         ensure_device_config(root)
@@ -88,7 +101,12 @@ def run_worker(
         answer["recovered"] = recovered
         return answer
     except KeyboardInterrupt:
+        _unmark_on_interrupt(data_path)
         raise interrupt_error() from None
+    except SlabError as exc:
+        if exc.code == "worker_interrupted":
+            _unmark_on_interrupt(data_path)
+        raise
 
 
 def _run_loop(
