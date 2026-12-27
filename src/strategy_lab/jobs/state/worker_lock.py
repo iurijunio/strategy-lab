@@ -62,6 +62,26 @@ def recover_before_command(data_path: Path) -> tuple[list[int], bool]:
         raise
 
 
+def worker_lock_held(data_path: Path) -> bool:
+    lock_path = Path(data_path) / WORKER_LOCK_NAME
+    try:
+        if not lock_path.exists():
+            return False
+        with _worker_lock(data_path, 0.0):
+            return False
+    except SlabError as exc:
+        if exc.code == "worker_running":
+            return True
+        raise
+    except OSError as exc:
+        reason = exc.strerror or str(exc)
+        raise SlabError(
+            "internal_error",
+            f"Could not use the worker lock file '{lock_path}': {reason}.",
+            "Check that the data folder and its worker.lock file are readable and writable.",
+        ) from None
+
+
 def recover_when_polling(data_path: Path) -> None:
     if not any(task.state == "running" for task in list_tasks(data_path)):
         return

@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,10 +18,26 @@ from strategy_lab.api.app import create_app
 from strategy_lab.api import server
 
 app = create_app(root)
+headers = {"X-Slab-Client": "1"}
 with TestClient(app, base_url="http://127.0.0.1") as client:
     statuses = {
         "health": client.get("/api/v1/health").status_code,
         "device": client.get("/api/v1/device").status_code,
+        "strategies": client.get("/api/v1/strategies").status_code,
+        "plan": client.post(
+            "/api/v1/searches/plan",
+            json={"strategy": "channel_breakout", "instrument": "win"},
+            headers=headers,
+        ).status_code,
+        "searches": client.post(
+            "/api/v1/searches",
+            json={
+                "strategy": "channel_breakout",
+                "instrument": "win",
+                "run": False,
+            },
+            headers=headers,
+        ).status_code,
         "openapi": client.get("/openapi.json").status_code,
     }
 bad = sorted(
@@ -37,12 +54,10 @@ print("LIGHT:" + json.dumps({"statuses": statuses, "bad": bad}))
 
 def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
     root = tmp_path / "project"
-    (root / "configs" / "defaults").mkdir(parents=True)
-    for name in ("api", "device", "import", "search"):
-        source = ROOT / "configs" / "defaults" / f"{name}.json"
-        (root / "configs" / "defaults" / f"{name}.json").write_text(
-            source.read_text(encoding="utf-8"), encoding="utf-8"
-        )
+    shutil.copytree(
+        ROOT / "configs" / "defaults",
+        root / "configs" / "defaults",
+    )
     result = subprocess.run(
         [sys.executable, "-c", CHILD, str(root)],
         cwd=ROOT,
@@ -54,5 +69,12 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
     marker = [line for line in result.stdout.splitlines() if line.startswith("LIGHT:")]
     assert marker, result.stdout
     answer = json.loads(marker[-1][len("LIGHT:") :])
-    assert answer["statuses"] == {"health": 200, "device": 200, "openapi": 200}
+    assert answer["statuses"] == {
+        "health": 200,
+        "device": 200,
+        "strategies": 200,
+        "plan": 200,
+        "searches": 200,
+        "openapi": 200,
+    }
     assert answer["bad"] == []

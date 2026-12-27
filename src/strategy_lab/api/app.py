@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from strategy_lab.api import device, health
+from strategy_lab.api import device, health, searches
 from strategy_lab.api.errors import install_error_handlers
 from strategy_lab.api.protection import install_protection
 
@@ -31,4 +31,5 @@ def create_app(
     install_error_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(device.router, prefix=API_PREFIX)
+    app.include_router(searches.router, prefix=API_PREFIX)
     return app

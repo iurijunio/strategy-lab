@@ -1,10 +1,14 @@
 import shutil
+import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from strategy_lab.api.app import create_app
 from strategy_lab.config.paths import project_root
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 @pytest.fixture

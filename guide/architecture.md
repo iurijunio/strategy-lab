@@ -12,7 +12,7 @@
 | `src/strategy_lab/mining/` | search planning, signal cache, round evaluation, near copies, new finds, pyribs search and round files |
 | `src/strategy_lab/platform/` | everything that depends on the operating system: hardware memory and cores, data path, file lock, links and SQLite |
 | `src/strategy_lab/jobs/` | task preparation, worker lock and crash recovery, search rounds, screen and job management |
-| `src/strategy_lab/api/` | HTTP API: app, protection, errors, health and device routes |
+| `src/strategy_lab/api/` | HTTP API: app, protection, errors, health, device, strategy, plan and search routes |
 | `src/strategy_lab/api_entry.py` | `slab api` entry point, outside `cli/` and `api/` |
 | `configs/defaults/` | factory values |
 | `data/source/WIN_N/` | WIN one-minute candles, one Parquet file per year, versioned in git |
