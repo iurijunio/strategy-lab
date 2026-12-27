@@ -159,4 +159,10 @@ def build_parser(handlers: dict[str, Callable]) -> ArgumentParser:
         description="Run queued tasks on this device, one worker per device.",
     )
     worker.set_defaults(handler=handlers["worker"])
+    api = commands.add_parser(
+        "api",
+        help="Start the HTTP API in the foreground.",
+        description="Start the HTTP API in the foreground and answer on /api/v1.",
+    )
+    api.set_defaults(handler=handlers["api"])
     return parser

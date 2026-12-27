@@ -1,0 +1,58 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from strategy_lab.config.paths import project_root
+
+ROOT = project_root()
+CHILD = r"""
+import json, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+from fastapi.testclient import TestClient
+from strategy_lab import api_entry
+from strategy_lab.api.app import create_app
+from strategy_lab.api import server
+
+app = create_app(root)
+with TestClient(app, base_url="http://127.0.0.1") as client:
+    statuses = {
+        "health": client.get("/api/v1/health").status_code,
+        "device": client.get("/api/v1/device").status_code,
+        "openapi": client.get("/openapi.json").status_code,
+    }
+bad = sorted(
+    name
+    for name in list(sys.modules)
+    if name in {"numba", "llvmlite", "ribs", "duckdb"}
+    or name.startswith(("numba.", "llvmlite.", "ribs.", "duckdb."))
+    or name == "strategy_lab.cli"
+    or name.startswith("strategy_lab.cli.")
+)
+print("LIGHT:" + json.dumps({"statuses": statuses, "bad": bad}))
+"""
+
+
+def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
+    root = tmp_path / "project"
+    (root / "configs" / "defaults").mkdir(parents=True)
+    for name in ("api", "device", "import", "search"):
+        source = ROOT / "configs" / "defaults" / f"{name}.json"
+        (root / "configs" / "defaults" / f"{name}.json").write_text(
+            source.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+    result = subprocess.run(
+        [sys.executable, "-c", CHILD, str(root)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    marker = [line for line in result.stdout.splitlines() if line.startswith("LIGHT:")]
+    assert marker, result.stdout
+    answer = json.loads(marker[-1][len("LIGHT:") :])
+    assert answer["statuses"] == {"health": 200, "device": 200, "openapi": 200}
+    assert answer["bad"] == []

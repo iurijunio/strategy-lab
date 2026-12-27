@@ -6,6 +6,7 @@ import pytest
 from strategy_lab.config.load import load_config
 from strategy_lab.config.models import (
     CONFIG_MODELS,
+    ApiConfig,
     DeviceConfig,
     ImportConfig,
     InstrumentSheet,
@@ -91,6 +92,7 @@ def test_paths_resolve_from_module_not_cwd(tmp_path, monkeypatch):
 
 def test_public_model_metadata():
     assert CONFIG_MODELS == {
+        "api": ApiConfig,
         "device": DeviceConfig,
         "import": ImportConfig,
         "search": SearchConfig,
@@ -119,6 +121,7 @@ def test_public_model_metadata():
 def test_real_repository_factory_loads_cleanly(factory_root):
     root = project_root()
     cases = [
+        ("api", ApiConfig),
         ("device", DeviceConfig),
         ("import", ImportConfig),
         ("search", SearchConfig),

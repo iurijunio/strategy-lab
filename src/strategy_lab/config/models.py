@@ -2,6 +2,7 @@ import re
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from strategy_lab.config.origins import is_ip_or_localhost, is_valid_origin
 from strategy_lab.config.ranges import BareRange, FullRange
 from trading_core.instruments.model import Instrument
 
@@ -278,7 +279,44 @@ class StrategyConfig(BaseModel):
         return value
 
 
+class ApiConfig(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+
+    host: str = Field(
+        description="Address the API listens on: localhost or an IP address.",
+        examples=["127.0.0.1"],
+    )
+    port: int = Field(
+        ge=1,
+        le=65535,
+        description="TCP port the API listens on.",
+        examples=[8765],
+    )
+    allowed_origins: list[str] = Field(
+        description="Extra web origins allowed to call the API: exact http or https origin, without path or wildcard.",
+        examples=[["http://localhost:5173"]],
+    )
+
+    @field_validator("host")
+    @classmethod
+    def host_valid(cls, value: str) -> str:
+        if not is_ip_or_localhost(value):
+            raise ValueError("must be localhost or an IP address")
+        return value
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def origins_valid(cls, value: list[str]) -> list[str]:
+        for origin in value:
+            if not is_valid_origin(origin):
+                raise ValueError(
+                    f"invalid origin '{origin}': use http or https with host and optional port, without path or wildcard"
+                )
+        return value
+
+
 CONFIG_MODELS: dict[str, type[BaseModel]] = {
+    "api": ApiConfig,
     "device": DeviceConfig,
     "import": ImportConfig,
     "search": SearchConfig,

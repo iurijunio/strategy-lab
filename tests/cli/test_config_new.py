@@ -48,6 +48,7 @@ def test_list_includes_search_and_strategy_files(tmp_path, run):
     assert code == 0 and err == ""
     names = [item["name"] for item in json.loads(out)["configs"]]
     assert names == [
+        "api",
         "device",
         "import",
         "instruments/win",
@@ -102,7 +103,11 @@ def test_schema_covers_new_configs(tmp_path, run):
     code, out, err = run(["config", "schema", STRATEGY_NAME], root)
     assert code == 0 and err == ""
     payload = json.loads(out)
-    assert set(payload["properties"]) == {"exit_modes", "instruments", "main_parameters"}
+    assert set(payload["properties"]) == {
+        "exit_modes",
+        "instruments",
+        "main_parameters",
+    }
     code, out, err = run(["config", "schema", "instruments/win"], root)
     assert code == 0 and err == ""
     payload = json.loads(out)
@@ -137,9 +142,7 @@ def test_set_and_reset_dotted_path_from_cli(tmp_path, run):
     m1 = payload["fields"]["instruments"]["value"]["win"]["channel_period"]["M1"]
     assert m1 == GOOD_RANGE
     data = json.loads((root / USER_FILE).read_text(encoding="utf-8"))
-    assert data == {
-        "instruments": {"win": {"channel_period": {"M1": GOOD_RANGE}}}
-    }
+    assert data == {"instruments": {"win": {"channel_period": {"M1": GOOD_RANGE}}}}
     code, out, err = run(
         ["config", "reset", STRATEGY_NAME, "instruments.win.channel_period.M1"],
         root,

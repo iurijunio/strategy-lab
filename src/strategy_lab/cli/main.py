@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, TextIO
 
+from strategy_lab.api_entry import run_api_command
 from strategy_lab.cli.attempts_command import run_attempts
 from strategy_lab.cli.candles_command import run_candles
 from strategy_lab.cli.config_commands import run_config
@@ -49,6 +50,7 @@ def _build_parser() -> ArgumentParser:
             "jobs": run_jobs,
             "attempts": run_attempts,
             "worker": run_worker_command,
+            "api": run_api_command,
         }
     )
 

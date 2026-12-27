@@ -12,6 +12,8 @@
 | `src/strategy_lab/mining/` | search planning, signal cache, round evaluation, near copies, new finds, pyribs search and round files |
 | `src/strategy_lab/platform/` | everything that depends on the operating system: hardware memory and cores, data path, file lock, links and SQLite |
 | `src/strategy_lab/jobs/` | task preparation, worker lock and crash recovery, search rounds, screen and job management |
+| `src/strategy_lab/api/` | HTTP API: app, protection, errors, health and device routes |
+| `src/strategy_lab/api_entry.py` | `slab api` entry point, outside `cli/` and `api/` |
 | `configs/defaults/` | factory values |
 | `data/source/WIN_N/` | WIN one-minute candles, one Parquet file per year, versioned in git |
 | `data/` (the rest) | databases and working files of each device, out of git |
@@ -33,6 +35,8 @@ The folders inside `trading_core` are `instruments`, `contracts`, `candles`, `en
 | `strategy_lab` | all of `trading_core` |
 
 `trading_core` never imports `strategy_lab`, opens a database, uses the network or reads project configuration. It receives ready values.
+
+`cli/` and `api/` never import each other, directly, lazily, through `importlib` or through a third module. `api_entry.py` is the only allowed bridge. `tests/architecture/test_api_cli_imports.py` protects this rule; names built at run time are not covered.
 
 ## Reading the WIN candles
 

@@ -82,6 +82,12 @@ def test_list_includes_import_and_instruments_sorted(tmp_path, run):
     assert json.loads(out) == {
         "configs": [
             {
+                "name": "api",
+                "factory_file": "configs/defaults/api.json",
+                "user_file": "configs/api.json",
+                "user_file_exists": False,
+            },
+            {
                 "name": "device",
                 "factory_file": "configs/defaults/device.json",
                 "user_file": "configs/device.json",

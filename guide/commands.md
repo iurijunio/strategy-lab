@@ -46,6 +46,7 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab attempts list` | lists attempt rows in pages with filters and totals |
 | `slab attempts delete` | deletes attempt rows by id or filter after `--yes` confirmation |
 | `slab worker` | runs queued tasks on this device, one worker per device, until the queue is empty |
+| `slab api` | starts the HTTP API in the foreground and answers on `/api/v1` |
 
 ## Config
 
@@ -210,6 +211,19 @@ A deleted attempt row never returns, including after resuming the task: finished
 {"status": "ok", "tasks": [{"id": 1, "state": "done", "failure_code": null, "failure_message": null}], "warnings": [{"task_id": 1, "code": "source_not_found", "message": "Source folder was not found."}], "recovered": []}
 ```
 
+## API
+
+`slab api` starts the HTTP API in the foreground, using the `api` configuration: `host`, `port` and `allowed_origins`. A configuration change applies only after the API is reopened. Ctrl+C closes it cleanly. A busy port or a second API fails with `api_port_in_use` as JSON.
+
+- Base path: `/api/v1`. The OpenAPI description stays at `/openapi.json`, outside the base path. The `/docs`, `/redoc` and `/docs/oauth2-redirect` pages are disabled and answer `404` with `route_not_found`.
+- `GET /api/v1/health` returns `status`, `version`, `platform` and `restart_required`. `restart_required` is `true` when source code on disk differs from the code when the API opened.
+- `GET /api/v1/device` returns `data_path`, `available_cores`, `total_memory_mb` and `device` values with `value` and `origin`. It never creates or changes files.
+- The Host header must be `localhost` or an IP address, with or without port; IPv6 addresses use brackets.
+- A present Origin must be `http://localhost` or `http://127.0.0.1` on any port, or be listed in `allowed_origins`. `null` and look-alike names are refused.
+- Requests that change data (`POST`, `PATCH`, `PUT`, `DELETE`) need `X-Slab-Client: 1`. `POST` and `PATCH` also need `Content-Type: application/json`.
+- Preflight answers accepted origins for GET, POST, PATCH and DELETE and the headers Content-Type and X-Slab-Client. No wildcard and no credentials.
+- Refused host, origin or missing client header gives `403` with `origin_refused`. Errors use the same JSON shape as commands, with the HTTP status taken from the code. Unknown routes give `route_not_found`, wrong methods `method_not_allowed`, invalid input `usage_error`, and unexpected failures `internal_error` without a traceback in the response.
+
 ## Error codes
 
 | Code | Meaning | What to do |
@@ -257,3 +271,7 @@ A deleted attempt row never returns, including after resuming the task: finished
 | `export_file_exists` | `slab search export` destination already exists | choose another file or pass `--replace` |
 | `export_failed` | the CSV destination could not be written | check that the destination folder exists and is writable |
 | `internal_error` | unexpected failure | report the command and the full answer |
+| `origin_refused` | API refused the request host, origin or missing `X-Slab-Client` header | use localhost or an IP address, an allowed origin, and send `X-Slab-Client: 1` |
+| `route_not_found` | no API route exists with that path | use a path under `/api/v1` or `/openapi.json` |
+| `method_not_allowed` | the API route does not accept that method | use an allowed HTTP method for that route |
+| `api_port_in_use` | the API could not listen on the configured host and port | stop the other program or API, or change `port` in `configs/api.json`, then reopen the API |

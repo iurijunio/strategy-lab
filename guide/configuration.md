@@ -57,6 +57,16 @@ Origin folder of the candles. `configs/import.json` stays out of git, because ea
 |---|---|---|
 | `source_path` | `data/source` | text: folder with the source candles; a relative path starts at the project root; no null character |
 
+## `api`
+
+Settings of the HTTP API started by `slab api`. `configs/api.json` stays out of git, because each device has its own. A change takes effect only after the API is reopened.
+
+| Field | Factory | Accepts |
+|---|---|---|
+| `host` | `127.0.0.1` | `localhost` or an IP address: address the API listens on; use `0.0.0.0` to answer the home network |
+| `port` | 8765 | integer from 1 to 65535: TCP port the API listens on |
+| `allowed_origins` | none | list of origins allowed to call the API beyond `http://localhost` and `http://127.0.0.1`; each is exact `http://` or `https://` plus host and optional port, without path or wildcard |
+
 ## `search`
 
 General settings of the automatic search. `configs/search.json` stays out of git, because each device keeps only its changes.

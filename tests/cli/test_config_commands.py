@@ -21,6 +21,12 @@ def test_list_reports_files_and_survives_malformed_configs(
     assert json.loads(out) == {
         "configs": [
             {
+                "name": "api",
+                "factory_file": "configs/defaults/api.json",
+                "user_file": "configs/api.json",
+                "user_file_exists": False,
+            },
+            {
                 "name": "device",
                 "factory_file": FACTORY_FILE,
                 "user_file": USER_FILE,
@@ -43,7 +49,10 @@ def test_list_reports_files_and_survives_malformed_configs(
     write_user(project, b"{")
     code, out, err = run(["config", "list"], project)
     assert code == 0 and err == ""
-    assert json.loads(out)["configs"][0]["user_file_exists"] is True
+    device = next(
+        item for item in json.loads(out)["configs"] if item["name"] == "device"
+    )
+    assert device["user_file_exists"] is True
     factory = project / FACTORY_FILE
     original = factory.read_bytes()
     write_factory(project, b"{")
@@ -59,6 +68,8 @@ def test_list_output_stays_byte_identical(project, run):
     assert (code, err) == (0, "")
     assert out == (
         '{"configs": ['
+        '{"name": "api", "factory_file": "configs/defaults/api.json", '
+        '"user_file": "configs/api.json", "user_file_exists": false}, '
         '{"name": "device", "factory_file": "configs/defaults/device.json", '
         '"user_file": "configs/device.json", "user_file_exists": false}, '
         '{"name": "import", "factory_file": "configs/defaults/import.json", '
