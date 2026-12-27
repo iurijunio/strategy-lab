@@ -9,11 +9,16 @@ from typing import Any
 
 from strategy_lab.config.load import load_config
 from strategy_lab.errors import SlabError
+from strategy_lab.platform.bounded_log import (
+    LOG_LIMIT_BYTES,
+    open_log,
+    rotate_log,
+)
 from strategy_lab.platform.data_path import prepare_data_path, resolve_data_path
 
 WORKER_LOG_NAME = "worker.log"
 WORKER_LOG_BACKUP_NAME = "worker.log.1"
-WORKER_LOG_LIMIT_BYTES = 1024 * 1024
+WORKER_LOG_LIMIT_BYTES = LOG_LIMIT_BYTES
 WORKER_START_FAILED_HINT = (
     "Check that the project folder and data folder are writable and the Python"
     " environment can start the worker."
@@ -21,29 +26,15 @@ WORKER_START_FAILED_HINT = (
 _CHILD_SCRIPT = (
     "import sys\n"
     "from pathlib import Path\n"
-    "from strategy_lab.jobs.state.worker_process import _TaggedStream, _open_log\n"
-    "log_file = _open_log(Path(sys.argv[2]))\n"
+    "from strategy_lab.jobs.state.worker_process import _TaggedStream\n"
+    "from strategy_lab.platform.bounded_log import open_log\n"
+    "log_file = open_log(Path(sys.argv[2]))\n"
     "token = sys.argv[3]\n"
     "sys.stdout = _TaggedStream(log_file, token)\n"
     "sys.stderr = _TaggedStream(log_file, token)\n"
     "from strategy_lab.cli.main import main\n"
     "raise SystemExit(main(['worker'], Path(sys.argv[1])))\n"
 )
-
-
-def _open_log(path: Path):
-    needs_break = False
-    try:
-        if path.is_file() and path.stat().st_size > 0:
-            with open(path, "rb") as handle:
-                handle.seek(-1, os.SEEK_END)
-                needs_break = handle.read(1) not in (b"\n", b"\r")
-    except OSError:
-        needs_break = False
-    stream = open(path, "a", encoding="utf-8", buffering=1)
-    if needs_break:
-        stream.write("\n")
-    return stream
 
 
 class _TaggedStream:
@@ -154,11 +145,7 @@ def _data_path(root: Path) -> Path:
 def _rotate_log(data_path: Path) -> Path:
     log_path = Path(data_path) / WORKER_LOG_NAME
     backup_path = Path(data_path) / WORKER_LOG_BACKUP_NAME
-    try:
-        if log_path.is_file() and log_path.stat().st_size >= WORKER_LOG_LIMIT_BYTES:
-            os.replace(log_path, backup_path)
-    except OSError:
-        pass
+    rotate_log(log_path, backup_path, WORKER_LOG_LIMIT_BYTES)
     return log_path
 
 

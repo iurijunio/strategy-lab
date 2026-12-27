@@ -165,4 +165,23 @@ def build_parser(handlers: dict[str, Callable]) -> ArgumentParser:
         description="Start the HTTP API in the foreground and answer on /api/v1.",
     )
     api.set_defaults(handler=handlers["api"])
+    api_actions = api.add_subparsers(dest="api_command", metavar="command")
+    startup = api_actions.add_parser(
+        "startup",
+        help="Turn the API on and off with Windows.",
+        description="Turn the API on and off when the user logs on to Windows.",
+    )
+    startup.set_defaults(handler=handlers["api"])
+    startup_actions = startup.add_subparsers(
+        dest="startup_command", required=True, metavar="action"
+    )
+    for action, help_text in (
+        ("on", "Start the API when the user logs on to Windows."),
+        ("off", "Stop starting the API when the user logs on to Windows."),
+        ("status", "Show whether the API starts with Windows."),
+    ):
+        action_parser = startup_actions.add_parser(
+            action, help=help_text, description=help_text
+        )
+        action_parser.set_defaults(handler=handlers["api"])
     return parser

@@ -47,6 +47,9 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab attempts delete` | deletes attempt rows by id or filter after `--yes` confirmation |
 | `slab worker` | runs queued tasks on this device, one worker per device, until the queue is empty |
 | `slab api` | starts the HTTP API in the foreground and answers on `/api/v1` |
+| `slab api startup on` | turns on starting the API when the user logs on to Windows |
+| `slab api startup off` | turns off starting the API when the user logs on to Windows |
+| `slab api startup status` | shows whether the API starts with Windows and the stored command |
 
 ## Config
 
@@ -228,6 +231,25 @@ A deleted attempt row never returns, including after resuming the task: finished
 - Preflight answers accepted origins for GET, POST, PATCH and DELETE and the headers Content-Type and X-Slab-Client. No wildcard and no credentials.
 - Refused host, origin or missing client header gives `403` with `origin_refused`. Errors use the same JSON shape as commands, with the HTTP status taken from the code. Unknown routes give `route_not_found`, wrong methods `method_not_allowed`, invalid input `usage_error`, and unexpected failures `internal_error` without a traceback in the response.
 
+### Startup with Windows
+
+`slab api startup on` stores one value named `strategy-lab-api` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The value starts the API without a window: the absolute path of `pythonw.exe` from the project environment, `-m strategy_lab.api_entry` and the absolute project root, quoted when needed. Windows starts it in another folder, so the root is always passed on the command line. A Run command may have at most 260 UTF-16 code units, so characters outside the basic range count as two; a longer command fails with `startup_failed`, writes nothing and keeps any existing value. The hint says to move the project to a shorter path.
+
+```json
+{"status": "ok", "state": "on", "enabled": true, "changed": true, "command": "C:\\project\\.venv\\Scripts\\pythonw.exe -m strategy_lab.api_entry C:\\project", "value_name": "strategy-lab-api", "location": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "applies_at_next_logon": true}
+```
+
+- Turning on or off never starts or stops a running API. The change applies at the next logon.
+- Running `on` twice changes nothing when the stored command already matches this project (`changed: false`). The same project with different letter case or forward slashes counts as matching and is not rewritten. After moving the project, run `on` again to replace the old command.
+- `slab api startup off` removes the value when it points to another folder, is a foreign command or is broken, because the value name belongs to this project and a stale value would still run. It never touches other values. Turning off when already off succeeds with `removed: false`.
+- `slab api startup status` returns `state` as `on`, `off`, `other_folder` (command using `-m strategy_lab.api_entry` from another folder), `foreign` (another command) or `broken` (not plain text `REG_SZ`, or above the 260 UTF-16 code unit limit). Only `on` has `enabled: true` and `points_to_project: true`. It also shows `command`, `value_name`, `location` and `applies_at_next_logon`. It works even when `pythonw.exe` is missing in the current environment.
+
+```json
+{"status": "ok", "state": "other_folder", "enabled": false, "points_to_project": false, "command": "C:\\old\\pythonw.exe -m strategy_lab.api_entry C:\\old", "value_name": "strategy-lab-api", "location": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "applies_at_next_logon": true}
+```
+
+When the API runs without a window, its output and startup errors go to `data_path/api.log`. While no other process holds the log, it rotates at about 1 MB to `data_path/api.log.1`, replacing the previous backup. Requests are not logged; `access_log` stays off. If another process holds the log and rotation fails, the API keeps appending without losing lines and the file can grow until rotation succeeds. If the project folder is missing, run `slab api` in a terminal to see the error. If the data folder is unusable before the log opens, nothing is recorded; run `slab doctor` to see `data_path_unusable`. On systems other than Windows, all three actions fail with `startup_unsupported`.
+
 ## Error codes
 
 | Code | Meaning | What to do |
@@ -279,3 +301,5 @@ A deleted attempt row never returns, including after resuming the task: finished
 | `route_not_found` | no API route exists with that path | use a path under `/api/v1` or `/openapi.json` |
 | `method_not_allowed` | the API route does not accept that method | use an allowed HTTP method for that route |
 | `api_port_in_use` | the API could not listen on the configured host and port | stop the other program or API, or change `port` in `configs/api.json`, then reopen the API |
+| `startup_unsupported` | automatic API startup was used outside Windows | run the command on a Windows PC |
+| `startup_failed` | the Windows startup value could not be read, written or removed, the command exceeds 260 UTF-16 code units, or `pythonw.exe` was not found | check the registry permissions, move the project to a shorter path, or run the command through the project environment |
