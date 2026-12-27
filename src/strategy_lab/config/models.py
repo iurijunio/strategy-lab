@@ -191,6 +191,13 @@ class SearchConfig(BaseModel):
         description="FR value of the best member needed to send a line to the sweep.",
         examples=[5.0],
     )
+    family_min_equal_trades: int | float = Field(
+        default=0.7,
+        gt=0,
+        le=1,
+        description="Minimum share of equal trades over the union for a line to join a family.",
+        examples=[0.7],
+    )
 
 
 class InstrumentSheet(Instrument):

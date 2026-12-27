@@ -76,7 +76,16 @@ def _equity(rows):
     return equity, total, max_drawdown
 
 
-def _same(stored, recomputed):
+def stored_numbers(line):
+    return {
+        "trades": int(line["trades"]),
+        "net": float(line["net"]),
+        "drawdown": float(line["drawdown"]),
+        "best_fr": float(line["best_fr"]),
+    }
+
+
+def same_numbers(stored, recomputed):
     if recomputed["trades"] != stored["trades"]:
         return False
     for name in ("net", "drawdown", "best_fr"):
@@ -101,14 +110,9 @@ def trade_payload(trades, line, *, code_changed, sheet, rules):
         "drawdown": drawdown,
         "best_fr": net / drawdown,
     }
-    stored = {
-        "trades": int(line["trades"]),
-        "net": float(line["net"]),
-        "drawdown": float(line["drawdown"]),
-        "best_fr": float(line["best_fr"]),
-    }
+    stored = stored_numbers(line)
     check = {
-        "result": "equal" if _same(stored, recomputed) else "different",
+        "result": "equal" if same_numbers(stored, recomputed) else "different",
         "code_changed": bool(code_changed),
         "stored": stored,
         "recomputed": recomputed,

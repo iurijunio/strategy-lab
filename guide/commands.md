@@ -276,6 +276,10 @@ When the API runs without a window, its output and startup errors go to `data_pa
 | `round_file_not_found` | a stored round file is missing | run the round again to store its files |
 | `round_file_corrupted` | a stored round file is truncated, foreign or has the wrong layout | delete the round files and run the round again |
 | `round_format_unsupported` | the stored round uses another format version | use the program version that wrote the round |
+| `recompute_mismatch` | a line recomputed for the family join no longer matches the stored numbers | start a new search with the current program version |
+| `family_file_not_found` | no family file exists for that timeframe in the search folder | run the family join again |
+| `family_file_corrupted` | the stored family file is malformed, incomplete or inconsistent | run the family join again |
+| `family_format_unsupported` | the stored family file uses another format version | use the program version that wrote the family file |
 | `worker_running` | another worker holds `worker.lock` for this data folder | wait for it to finish and run `slab worker` again |
 | `worker_start_failed` | the detached worker process could not be started, did not take `worker.lock` in 60 seconds, or ended without taking a queued task | check that the project and data folders are writable and the Python environment works; use `POST /worker` to retry |
 | `worker_crashed` | a task was left running when its worker process ended | resume the task to redo only the interrupted round |

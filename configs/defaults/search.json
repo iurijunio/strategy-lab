@@ -34,5 +34,6 @@
   "good_region_min_fr": 2.0,
   "near_copy_max_steps": 2,
   "good_marker_min_members": 3,
-  "seed_min_fr": 5.0
+  "seed_min_fr": 5.0,
+  "family_min_equal_trades": 0.7
 }

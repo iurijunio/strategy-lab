@@ -94,6 +94,7 @@ A range has `from`, `to` and `step`. The step is a positive percentage text such
 | `near_copy_max_steps` | 2 | integer, 0 or more: maximum distance in steps between near copies |
 | `good_marker_min_members` | 3 | integer, 1 or more: members needed to mark a good cluster |
 | `seed_min_fr` | 5.0 | number above zero: FR of the best member needed to send a line to the sweep; must be at least `good_region_min_fr` |
+| `family_min_equal_trades` | 0.7 | number above zero and up to 1: minimum share of equal trades over the union for a line to join a family |
 
 ## `instruments/<name>`
 
