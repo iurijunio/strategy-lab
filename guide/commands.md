@@ -271,6 +271,9 @@ When the API runs without a window, its output and startup errors go to `data_pa
 | `candles_not_found` | no stored candles exist for that instrument | import the candles for the instrument first |
 | `candles_corrupted` | a stored candle file is missing, unreadable or differs from the catalog | delete the stored candle files and import the candles again |
 | `candles_in_use` | one or more tasks pin candles of this instrument | delete the listed tasks first and run the command again |
+| `file_exists` | a file with that name was already sent for this instrument | delete the existing file first or send it with another name |
+| `file_not_found` | no uploaded file has that name for this instrument | list the uploaded files and use one of their names |
+| `file_too_large` | the uploaded file passes the 512 MB limit | send a smaller Parquet file |
 | `holdout_unavailable` | stored history does not reach before the holdout cut | import older candles or use fewer holdout months |
 | `schema_unsupported` | the database was created by a newer version of the program | use the newer version of the program and do not delete the database |
 | `schema_invalid` | the database file is damaged, a table or column is missing, or a task holds invalid JSON (the error carries `task_id` for a damaged task) | restore the database from a backup, delete the damaged task or move the damaged file aside and import the candles again |

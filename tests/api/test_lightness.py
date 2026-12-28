@@ -86,6 +86,19 @@ with TestClient(app, base_url="http://127.0.0.1") as client:
             json={"changes": {"holdout_months": 2}},
             headers=headers,
         ).status_code,
+        "files": client.get("/api/v1/instruments/win/files").status_code,
+        "upload_bad_name": client.post(
+            "/api/v1/instruments/win/files",
+            params={"name": "Bad"},
+            content=b"",
+            headers={
+                "X-Slab-Client": "1",
+                "Content-Type": "application/vnd.apache.parquet",
+            },
+        ).status_code,
+        "delete_file": client.delete(
+            "/api/v1/instruments/win/files/missing", headers=headers
+        ).status_code,
         "openapi": client.get("/openapi.json").status_code,
     }
 bad = sorted(
@@ -183,6 +196,9 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
         "instruments": 200,
         "create_instrument": 201,
         "patch_instrument": 200,
+        "files": 200,
+        "upload_bad_name": 400,
+        "delete_file": 404,
         "openapi": 200,
     }
     assert answer["bad"] == []

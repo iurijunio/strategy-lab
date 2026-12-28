@@ -123,6 +123,7 @@ def delete_instrument(root: Path, instrument: str) -> dict[str, Any]:
             raise instrument_in_use(instrument, searches)
         deleted_candles, deleted_months = _remove_candles(data_path, instrument)
         changed = _remove_strategy_ranges(root, instrument)
+        _remove_uploaded_files(root, data_path, instrument)
         _delete_sheet(root, instrument)
     return {
         "instrument": instrument,
@@ -264,6 +265,36 @@ def _search_ids(data_path: Path, instrument: str) -> list[int]:
 def _resolve_data_path(root: Path) -> Path:
     device = load_config(root, "device").model
     return resolve_data_path(Path(root).absolute(), device.data_path)
+
+
+def _remove_uploaded_files(root: Path, data_path: Path, instrument: str) -> None:
+    from strategy_lab import uploads
+
+    try:
+        loaded = load_config(root, f"instruments/{instrument}")
+    except SlabError:
+        return
+    folder = getattr(loaded.model, "source_folder", None)
+    if not isinstance(folder, str):
+        return
+    if _source_folder_shared(root, instrument, folder):
+        return
+    uploads.delete_instrument_uploads(root, data_path, folder)
+
+
+def _source_folder_shared(root: Path, instrument: str, folder: str) -> bool:
+    target = folder.casefold()
+    for other in instrument_names(root):
+        if other == instrument:
+            continue
+        try:
+            loaded = load_config(root, f"instruments/{other}")
+        except SlabError:
+            return True
+        other_folder = getattr(loaded.model, "source_folder", None)
+        if isinstance(other_folder, str) and other_folder.casefold() == target:
+            return True
+    return False
 
 
 def _strategy_error(root: Path) -> str | None:

@@ -79,9 +79,83 @@ Change a created instrument with `PATCH /api/v1/config?name=instruments/<name>`.
 - A factory instrument gives `409` `instrument_is_factory`.
 - Any existing search gives `409` `instrument_in_use`, with `searches` listing task ids.
 - An unknown name gives `404` `instrument_not_found`.
-- Order: candles, then ranges in user strategy files, then the sheet last.
+- Order: candles, ranges in user strategy files, uploaded files, then the sheet last.
+- Uploaded files under `source_folder` are removed, including empty year folders and the empty source folder. Hand-placed files never change.
+- Uploaded files stay when another instrument sheet uses the same `source_folder`, ignoring case, or cannot be read.
 - A strategy file that becomes empty after removing ranges is deleted.
-- `configs/defaults` and the source folder are never changed.
+- `configs/defaults` and the source folder's hand-placed files are never changed.
 - Repeating the request finishes a delete that stopped halfway.
 - Attempts stay in the database.
 - No stored candles for the instrument is fine.
+
+## Uploaded candle files
+
+Uploaded files live inside the instrument source folder as `year=<YYYY>/upload-<name>.parquet`.
+The `upload-` prefix marks what the API created. Listing and deleting only see those files; files placed by hand are never listed, changed or deleted.
+An uploaded file that spans years is split into one part per year.
+
+### List uploaded files
+
+`GET /api/v1/instruments/{instrument}/files` lists uploaded files for factory and user instruments. A damaged part fills `error` on its item and never breaks the list. Only Parquet metadata and the `ts` column are read.
+
+```json
+{
+  "instrument": "wdo",
+  "files": [{
+    "file": "dados",
+    "candles": 2,
+    "first_candle": "2025-12-31T23:59:00",
+    "last_candle": "2026-01-01T00:00:00",
+    "size_bytes": 1234,
+    "error": null
+  }]
+}
+```
+
+- `file` is the name without extension; `candles` and `size_bytes` are integers.
+- `first_candle` and `last_candle` use the instrument clock, as `YYYY-MM-DDTHH:MM:SS`.
+- `size_bytes` sums the stored parts of that name.
+- `error` is `null` or the error code `source_invalid` when a part cannot be read. A damaged item has `null` candles and candle dates.
+- An unknown instrument gives `404` `instrument_not_found`.
+- The route never creates or changes files.
+
+### Send a file
+
+`POST /api/v1/instruments/{instrument}/files` sends one Parquet file as raw body bytes, with `X-Slab-Client: 1` and `Content-Type: application/vnd.apache.parquet`. `name` in the query names the file; repeated or missing `name` is `400` `usage_error`.
+
+```json
+{
+  "instrument": "wdo",
+  "file": "dados",
+  "candles": 2,
+  "first_candle": "2025-12-31T23:59:00",
+  "last_candle": "2026-01-01T00:00:00",
+  "size_bytes": 1234
+}
+```
+
+- The answer is `201`. `size_bytes` is the sum of the stored parts.
+- `name` uses lowercase letters, digits, underscore and hyphen, up to 64 characters. An optional `.parquet` ending is dropped.
+- The body is streamed to a temporary folder under `data_path` with a limit of 512 MB; above it gives `413` `file_too_large`.
+- An interrupted upload or any failure leaves nothing behind. A leftover from a killed process is removed at the next upload.
+- The file is checked before entering with the source reader: columns, symbol, prices, order and repeated minutes. It cannot repeat minutes already in the instrument source folder, hand-placed files included. A refusal gives `422` `source_invalid` with a message and changes nothing.
+- A name already sent to that instrument gives `409` `file_exists`.
+- A `.novo` or `.velho` sibling source folder gives `409` `source_busy`. Links and junctions in the source path are refused with `422` `source_invalid`.
+- Publishing uses `import.lock` and atomic moves; a failure halfway removes the parts already moved.
+- An import running at that moment gives `409` `import_running`; send the file again after it ends.
+- An instrument deleted during the upload gives `404` `instrument_not_found`; a sheet changed during it gives `409` `source_busy`. Nothing is stored.
+- The route does not import candles.
+- Factory instruments accept files too. An unknown instrument gives `404` `instrument_not_found`.
+
+### Delete uploaded file
+
+`DELETE /api/v1/instruments/{instrument}/files/{file}` needs `X-Slab-Client: 1`. It removes every part of that name, then empty year folders and the empty source folder.
+
+```json
+{"instrument": "wdo", "file": "dados", "deleted": true}
+```
+
+- Imported candles stay untouched.
+- An unknown or malformed name gives `404` `file_not_found`. The `.parquet` ending is optional.
+- Repeating after a partial delete works. Hand-placed files are never touched.
+- An unknown instrument gives `404` `instrument_not_found`.

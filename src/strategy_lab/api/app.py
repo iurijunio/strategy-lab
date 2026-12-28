@@ -10,6 +10,7 @@ from strategy_lab.api import (
     attempts,
     configs,
     device,
+    files,
     health,
     instruments,
     jobs,
@@ -69,6 +70,7 @@ def create_app(
     app.include_router(device.router, prefix=API_PREFIX)
     app.include_router(configs.router, prefix=API_PREFIX)
     app.include_router(instruments.router, prefix=API_PREFIX)
+    app.include_router(files.router, prefix=API_PREFIX)
     app.include_router(searches.router, prefix=API_PREFIX)
     app.include_router(results.router, prefix=API_PREFIX)
     app.include_router(attempts.router, prefix=API_PREFIX)

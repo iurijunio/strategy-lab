@@ -12,6 +12,7 @@ from strategy_lab.errors import SlabError
 
 CHANGING_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
 JSON_METHODS = {"POST", "PATCH"}
+UPLOAD_MEDIA_TYPE = "application/vnd.apache.parquet"
 ALLOWED_METHODS = "GET, POST, PATCH, DELETE"
 ALLOWED_HEADERS = "Content-Type, X-Slab-Client"
 
@@ -100,10 +101,29 @@ def _preflight(origin: str) -> Response:
     return Response(status_code=200, headers=headers)
 
 
-def _is_json(content_type: str | None) -> bool:
+def _media_type(content_type: str | None) -> str:
     if not content_type:
+        return ""
+    return content_type.split(";", 1)[0].strip().lower()
+
+
+def _is_json(content_type: str | None) -> bool:
+    return _media_type(content_type) == "application/json"
+
+
+def _is_upload_route(method: str, path: str) -> bool:
+    if method != "POST":
         return False
-    return content_type.split(";", 1)[0].strip().lower() == "application/json"
+    parts = path.split("/")
+    return (
+        len(parts) == 6
+        and parts[0] == ""
+        and parts[1] == "api"
+        and parts[2] == "v1"
+        and parts[3] == "instruments"
+        and parts[4] != ""
+        and parts[5] == "files"
+    )
 
 
 def _origin_refused(message: str, hint: str) -> SlabError:
@@ -195,17 +215,20 @@ class ProtectionMiddleware:
                     )
                     await response(scope, receive, send)
                     return
-                if method in JSON_METHODS and not _is_json(headers.get("content-type")):
-                    response = _refuse(
-                        SlabError(
-                            "usage_error",
-                            "Content-Type must be application/json.",
-                            "Send the request body as application/json.",
-                        ),
-                        accepted_origin,
-                    )
-                    await response(scope, receive, send)
-                    return
+                if method in JSON_METHODS:
+                    upload = _is_upload_route(method, scope["path"])
+                    expected = UPLOAD_MEDIA_TYPE if upload else "application/json"
+                    if _media_type(headers.get("content-type")) != expected:
+                        response = _refuse(
+                            SlabError(
+                                "usage_error",
+                                f"Content-Type must be {expected}.",
+                                f"Send the request body as {expected}.",
+                            ),
+                            accepted_origin,
+                        )
+                        await response(scope, receive, send)
+                        return
             await self.app(scope, receive, send_with_cors)
         except ClientDisconnect:
             return
