@@ -126,3 +126,37 @@ class ConfigResetBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     fields: list[str] | None = None
+
+
+class InstrumentItem(BaseModel):
+    instrument: str
+    origin: Literal["factory", "user"]
+    searches: list[int]
+    error: str | None
+
+
+class InstrumentsResponse(BaseModel):
+    instruments: list[InstrumentItem]
+
+
+class InstrumentCreateBody(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    instrument: str
+    sheet: dict[str, Any]
+    ranges_from: str
+
+
+class InstrumentCreated(BaseModel):
+    instrument: str
+    origin: Literal["user"]
+    strategies: list[str]
+    warnings: list[str]
+
+
+class InstrumentDeleted(BaseModel):
+    instrument: str
+    deleted_candles: int
+    deleted_months: int
+    strategies: list[str]
+    sheet_deleted: bool

@@ -41,6 +41,8 @@ ERROR_STATUS: dict[str, int] = {
     "round_not_finished": 409,
     "code_changed": 409,
     "candles_in_use": 409,
+    "instrument_exists": 409,
+    "instrument_is_factory": 409,
     "instrument_in_use": 409,
     "confirmation_required": 409,
     "export_file_exists": 409,

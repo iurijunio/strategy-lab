@@ -137,6 +137,7 @@ def test_changes_do_not_alter_any_configuration_file(tmp_path):
 def test_plan_and_start_take_the_config_lock_once(tmp_path, monkeypatch):
     project = make_project(tmp_path, candles=False, marker=False)
     import strategy_lab.config.search_request as requests
+    import strategy_lab.jobs.manage.start as start
 
     original = requests.config_lock
     events = []
@@ -149,6 +150,7 @@ def test_plan_and_start_take_the_config_lock_once(tmp_path, monkeypatch):
         events.append(("exit", {}))
 
     monkeypatch.setattr(requests, "config_lock", tracked)
+    monkeypatch.setattr(start, "config_lock", tracked)
     changes = {"search": {"directions": ["short"]}}
     search_plan(project.root, STRATEGY_NAME, INSTRUMENT, changes=changes)
     assert [name for name, _ in events] == ["enter", "exit"]

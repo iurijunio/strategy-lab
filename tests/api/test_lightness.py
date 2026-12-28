@@ -21,6 +21,13 @@ app = create_app(root)
 headers = {"X-Slab-Client": "1"}
 with TestClient(app, base_url="http://127.0.0.1") as client:
     headers = {"X-Slab-Client": "1", "Content-Type": "application/json"}
+    sheet = json.loads(
+        (root / "configs" / "defaults" / "instruments" / "win.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    sheet["source_folder"] = "WDO_N"
+    sheet["source_symbol"] = "WDO$N"
     statuses = {
         "health": client.get("/api/v1/health").status_code,
         "device": client.get("/api/v1/device").status_code,
@@ -68,6 +75,17 @@ with TestClient(app, base_url="http://127.0.0.1") as client:
         "delete": client.delete(
             "/api/v1/jobs/999", headers=headers
         ).status_code,
+        "instruments": client.get("/api/v1/instruments").status_code,
+        "create_instrument": client.post(
+            "/api/v1/instruments",
+            json={"instrument": "wdo", "sheet": sheet, "ranges_from": "win"},
+            headers=headers,
+        ).status_code,
+        "patch_instrument": client.patch(
+            "/api/v1/config?name=instruments/wdo",
+            json={"changes": {"holdout_months": 2}},
+            headers=headers,
+        ).status_code,
         "openapi": client.get("/openapi.json").status_code,
     }
 bad = sorted(
@@ -96,6 +114,12 @@ result_statuses = {
         "/api/v1/attempts/delete",
         json={"strategy": "x"},
         headers=headers,
+    ).status_code,
+    "delete_instrument": client.delete(
+        "/api/v1/instruments/wdo", headers=headers
+    ).status_code,
+    "delete_missing_instrument": client.delete(
+        "/api/v1/instruments/missing", headers=headers
     ).status_code,
 }
 heavy = sorted(
@@ -156,6 +180,9 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
         "resume": 404,
         "cancel": 404,
         "delete": 404,
+        "instruments": 200,
+        "create_instrument": 201,
+        "patch_instrument": 200,
         "openapi": 200,
     }
     assert answer["bad"] == []
@@ -168,5 +195,7 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
         "attempts": 200,
         "delete_empty": 400,
         "delete_unconfirmed": 409,
+        "delete_instrument": 200,
+        "delete_missing_instrument": 404,
     }
     assert answer["heavy"] == []

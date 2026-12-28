@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from strategy_lab.config.lock import config_lock
 from strategy_lab.config.search_request import search_configuration
 from strategy_lab.jobs.manage.common import data_path_for
 from strategy_lab.jobs.prepare.configuration import configuration_snapshot
@@ -16,29 +17,30 @@ def start_search(
     changes: Mapping[str, Any] | None = None,
     run_requested: bool = False,
 ) -> dict[str, Any]:
-    loaded = search_configuration(root, strategy, instrument, changes)
-    plan = plan_from_configuration(loaded, strategy, instrument)
-    snapshot = configuration_snapshot(
-        loaded["strategy"].model,
-        loaded["search"].model,
-        loaded["instrument"].model,
-    )
-    data_path = data_path_for(root, create=True)
-    request = {
-        "strategy": strategy,
-        "instrument": instrument,
-        "changes": dict(changes) if changes is not None else {},
-    }
-    task = create_task(
-        data_path,
-        "search",
-        strategy,
-        instrument,
-        total_rounds=plan.total_rounds,
-        request=request,
-        click_configuration=snapshot,
-        run_requested=run_requested,
-    )
+    with config_lock(root):
+        loaded = search_configuration(root, strategy, instrument, changes, locked=True)
+        plan = plan_from_configuration(loaded, strategy, instrument)
+        snapshot = configuration_snapshot(
+            loaded["strategy"].model,
+            loaded["search"].model,
+            loaded["instrument"].model,
+        )
+        data_path = data_path_for(root, create=True)
+        request = {
+            "strategy": strategy,
+            "instrument": instrument,
+            "changes": dict(changes) if changes is not None else {},
+        }
+        task = create_task(
+            data_path,
+            "search",
+            strategy,
+            instrument,
+            total_rounds=plan.total_rounds,
+            request=request,
+            click_configuration=snapshot,
+            run_requested=run_requested,
+        )
     return {
         "status": "ok",
         "id": task.id,

@@ -20,6 +20,15 @@ def list_running_refs(data_path: Path) -> list[tuple[int, str, str | None]]:
     return [(int(row[0]), str(row[1]), row[2]) for row in rows]
 
 
+def task_ids_for_instrument(data_path: Path, instrument: str) -> list[int]:
+    with open_database(data_path) as connection:
+        rows = connection.execute(
+            "SELECT id FROM tasks WHERE instrument = ? ORDER BY id",
+            (instrument,),
+        ).fetchall()
+    return [int(row[0]) for row in rows]
+
+
 def task_result_folder(data_path: Path, task_id: int) -> tuple[bool, str | None]:
     with open_database(data_path) as connection:
         row = connection.execute(

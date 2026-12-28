@@ -253,6 +253,9 @@ When the API runs without a window, its output and startup errors go to `data_pa
 | `config_duplicate_field` | the same field appears twice | keep only one |
 | `config_invalid_value` | wrong type or out of range | run `slab config schema <name>` for the accepted values |
 | `instrument_not_found` | no factory or user sheet exists for that instrument | run `slab config list`; create `configs/instruments/<name>.json` with every field |
+| `instrument_exists` | an instrument with that name already exists | change or delete the existing instrument instead |
+| `instrument_is_factory` | factory instruments cannot be deleted | reset its fields to return to factory values |
+| `instrument_in_use` | one or more searches use this instrument, in any state | delete the searches listed in `searches` first |
 | `strategy_not_found` | no strategy module or factory configuration exists for that strategy | check the strategy name and that its module exists in `trading_core.strategies` |
 | `strategy_invalid` | the strategy declares a parameter with a name reserved for search genes, the strategy module has no callable `build_strategy`, the full strategy does not match its declaration, or its signal fails the nopython, nogil, no parallel, no fastmath, no disk cache, no Python callbacks check | rename the parameter so it does not use `stop`, `target` or `window_start`, build the strategy from its declaration, or fix the signal to pass that check |
 | `sqlite_unsupported` | this SQLite version can corrupt data | run through `uv run`, which brings a fixed version |

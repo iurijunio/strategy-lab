@@ -18,23 +18,36 @@ def search_configuration(
     strategy: str,
     instrument: str,
     changes: Mapping[str, Any] | None = None,
+    *,
+    locked: bool = False,
 ) -> dict[str, LoadedConfig]:
+    if locked:
+        return _configuration(root, strategy, instrument, changes)
     with config_lock(root):
-        sections = _sections(strategy, instrument, changes)
-        strategy_name = f"strategies/{strategy}"
-        instrument_name = f"instruments/{instrument}"
-        return {
-            "strategy": _section(
-                root, strategy_name, "strategy", sections.get("strategy", {})
-            ),
-            "search": _section(root, "search", "search", sections.get("search", {})),
-            "instrument": _section(
-                root,
-                instrument_name,
-                "instrument",
-                sections.get("instrument", {}),
-            ),
-        }
+        return _configuration(root, strategy, instrument, changes)
+
+
+def _configuration(
+    root: Path,
+    strategy: str,
+    instrument: str,
+    changes: Mapping[str, Any] | None,
+) -> dict[str, LoadedConfig]:
+    sections = _sections(strategy, instrument, changes)
+    strategy_name = f"strategies/{strategy}"
+    instrument_name = f"instruments/{instrument}"
+    return {
+        "strategy": _section(
+            root, strategy_name, "strategy", sections.get("strategy", {})
+        ),
+        "search": _section(root, "search", "search", sections.get("search", {})),
+        "instrument": _section(
+            root,
+            instrument_name,
+            "instrument",
+            sections.get("instrument", {}),
+        ),
+    }
 
 
 def _sections(
