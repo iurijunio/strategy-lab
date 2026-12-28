@@ -277,6 +277,7 @@ When the API runs without a window, its output and startup errors go to `data_pa
 | `holdout_unavailable` | stored history does not reach before the holdout cut | import older candles or use fewer holdout months |
 | `schema_unsupported` | the database was created by a newer version of the program | use the newer version of the program and do not delete the database |
 | `schema_invalid` | the database file is damaged, a table or column is missing, or a task holds invalid JSON (the error carries `task_id` for a damaged task) | restore the database from a backup, delete the damaged task or move the damaged file aside and import the candles again |
+| `operation_not_found` | no API operation exists with that id, or the id is malformed | use the id returned when the import or verification started |
 | `task_not_found` | no task exists with that id | list the jobs and use an existing task id |
 | `line_not_found` | the line id is malformed or no line with it exists in the task | use a line id from `slab search results` |
 | `family_not_found` | the family id is malformed or no family with it exists in the task, or its timeframe join is not ready | list the families of the task and use one of their ids |

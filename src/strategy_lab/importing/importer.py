@@ -48,106 +48,133 @@ def import_candles(
     read_all: bool = False,
     now: datetime | None = None,
     lock_wait: LockWait | None = None,
+    lock_held: bool = False,
 ) -> ImportResult:
     data_path = Path(data_path)
     source_path = Path(source_path)
-    moment = _now(now)
-    with file_lock(data_path / "import.lock", lock_wait=lock_wait):
-        check_links(data_path, instrument_name)
-        entries = list_entries(data_path, instrument_name)
-        _check_settings(entries, instrument)
-        end = local_day(moment, instrument)
-        _check_clock(entries, end)
-        source.cleanup_temp_dirs(data_path)
-        folder = source_path / instrument.source_folder
-        source.check_siblings(source_path, instrument.source_folder)
-        source.discover_files(folder)
-        start = _window_start(entries, read_all)
-        start_year = start.year if start is not None else None
-        temp_dir = source.make_temp_dir(data_path)
-        try:
-            try:
-                before = source.take_snapshot(folder)
-                source.check_siblings(source_path, instrument.source_folder)
-                files = source.discover_files(folder)
-                required = source.select_files(files, folder, start_year)
-                copied = source.copy_files(folder, required, temp_dir)
-                after = source.take_snapshot(folder)
-            except (FileNotFoundError, PermissionError) as exc:
-                raise source.busy_error(
-                    f"Source files changed during copy: {exc}"
-                ) from exc
-            except OSError as exc:
-                raise SlabError(
-                    "internal_error",
-                    f"Cannot copy the source files: {exc}",
-                    WRITE_HINT,
-                ) from exc
-            source.check_siblings(source_path, instrument.source_folder)
-            if after != before:
-                raise source.busy_error("Source files changed during copy.")
-            source_candles = source.read_candles(copied, instrument, start, end)
-        finally:
-            source.remove_temp_dir(temp_dir)
-
-        if not entries and len(source_candles) == 0:
-            raise SlabError(
-                "source_invalid",
-                "The source has no candles before today.",
-                EMPTY_HINT,
-            )
-        stored = (
-            read_all_candles_without_cut(data_path, instrument_name)
-            if entries
-            else empty_candles()
-        )
-        _check_missing(stored, source_candles, start, end)
-        added, corrected = _count_changes(source_candles, stored)
-        source_months = source_candles.split_by_month()
-        stored_months = _window(stored, start, end).split_by_month()
-        by_month = {entry.month: entry for entry in entries}
-        pinned_versions = {}
-        for item in list_instrument_candle_files(data_path, instrument_name):
-            current = pinned_versions.get(item.month, 0)
-            if item.version > current:
-                pinned_versions[item.month] = item.version
-        pending = []
-        for month in sorted(source_months):
-            month_candles = source_months[month]
-            old = stored_months.get(month)
-            if old is not None and signature(old) == signature(month_candles):
-                continue
-            entry = by_month.get(month)
-            current_version = entry.version if entry is not None else 0
-            version = max(current_version, pinned_versions.get(month, 0)) + 1
-            pending.append((month, version, month_candles))
-        cleanup_untracked(data_path, instrument_name, entries)
-        imported_at = moment.astimezone(timezone.utc).isoformat()
-        origin = str(folder)
-        new_entries = [
-            write_month(
-                data_path,
-                instrument_name,
-                instrument,
-                month,
-                version,
-                month_candles,
-                origin,
-                imported_at,
-            )
-            for month, version, month_candles in pending
-        ]
-        if new_entries:
-            replace_months(data_path, instrument_name, new_entries)
-        final_entries = list_entries(data_path, instrument_name)
-        cleanup_untracked(data_path, instrument_name, final_entries)
-        return _result(
+    if lock_held:
+        return _import_locked(
+            data_path,
+            source_path,
             instrument_name,
-            added,
-            corrected,
-            pending,
-            final_entries,
+            instrument,
+            read_all=read_all,
+            now=now,
         )
+    with file_lock(data_path / "import.lock", lock_wait=lock_wait):
+        return _import_locked(
+            data_path,
+            source_path,
+            instrument_name,
+            instrument,
+            read_all=read_all,
+            now=now,
+        )
+
+
+def _import_locked(
+    data_path: Path,
+    source_path: Path,
+    instrument_name: str,
+    instrument: Instrument,
+    *,
+    read_all: bool,
+    now: datetime | None,
+) -> ImportResult:
+    moment = _now(now)
+    check_links(data_path, instrument_name)
+    entries = list_entries(data_path, instrument_name)
+    _check_settings(entries, instrument)
+    end = local_day(moment, instrument)
+    _check_clock(entries, end)
+    source.cleanup_temp_dirs(data_path)
+    folder = source_path / instrument.source_folder
+    source.check_siblings(source_path, instrument.source_folder)
+    source.discover_files(folder)
+    start = _window_start(entries, read_all)
+    start_year = start.year if start is not None else None
+    temp_dir = source.make_temp_dir(data_path)
+    try:
+        try:
+            before = source.take_snapshot(folder)
+            source.check_siblings(source_path, instrument.source_folder)
+            files = source.discover_files(folder)
+            required = source.select_files(files, folder, start_year)
+            copied = source.copy_files(folder, required, temp_dir)
+            after = source.take_snapshot(folder)
+        except (FileNotFoundError, PermissionError) as exc:
+            raise source.busy_error(f"Source files changed during copy: {exc}") from exc
+        except OSError as exc:
+            raise SlabError(
+                "internal_error",
+                f"Cannot copy the source files: {exc}",
+                WRITE_HINT,
+            ) from exc
+        source.check_siblings(source_path, instrument.source_folder)
+        if after != before:
+            raise source.busy_error("Source files changed during copy.")
+        source_candles = source.read_candles(copied, instrument, start, end)
+    finally:
+        source.remove_temp_dir(temp_dir)
+
+    if not entries and len(source_candles) == 0:
+        raise SlabError(
+            "source_invalid",
+            "The source has no candles before today.",
+            EMPTY_HINT,
+        )
+    stored = (
+        read_all_candles_without_cut(data_path, instrument_name)
+        if entries
+        else empty_candles()
+    )
+    _check_missing(stored, source_candles, start, end)
+    added, corrected = _count_changes(source_candles, stored)
+    source_months = source_candles.split_by_month()
+    stored_months = _window(stored, start, end).split_by_month()
+    by_month = {entry.month: entry for entry in entries}
+    pinned_versions = {}
+    for item in list_instrument_candle_files(data_path, instrument_name):
+        current = pinned_versions.get(item.month, 0)
+        if item.version > current:
+            pinned_versions[item.month] = item.version
+    pending = []
+    for month in sorted(source_months):
+        month_candles = source_months[month]
+        old = stored_months.get(month)
+        if old is not None and signature(old) == signature(month_candles):
+            continue
+        entry = by_month.get(month)
+        current_version = entry.version if entry is not None else 0
+        version = max(current_version, pinned_versions.get(month, 0)) + 1
+        pending.append((month, version, month_candles))
+    cleanup_untracked(data_path, instrument_name, entries)
+    imported_at = moment.astimezone(timezone.utc).isoformat()
+    origin = str(folder)
+    new_entries = [
+        write_month(
+            data_path,
+            instrument_name,
+            instrument,
+            month,
+            version,
+            month_candles,
+            origin,
+            imported_at,
+        )
+        for month, version, month_candles in pending
+    ]
+    if new_entries:
+        replace_months(data_path, instrument_name, new_entries)
+    final_entries = list_entries(data_path, instrument_name)
+    cleanup_untracked(data_path, instrument_name, final_entries)
+    return _result(
+        instrument_name,
+        added,
+        corrected,
+        pending,
+        final_entries,
+    )
 
 
 def _now(now: datetime | None) -> datetime:

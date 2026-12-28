@@ -8,7 +8,7 @@ from strategy_lab.config.paths import project_root
 
 ROOT = project_root()
 CHILD = r"""
-import json, sys
+import json, sys, time
 from pathlib import Path
 
 root = Path(sys.argv[1])
@@ -135,6 +135,44 @@ result_statuses = {
         "/api/v1/instruments/missing", headers=headers
     ).status_code,
 }
+
+def wait_op(operation_id):
+    for _ in range(600):
+        answer = client.get(f"/api/v1/operations/{operation_id}")
+        if answer.status_code != 200:
+            return answer.status_code
+        if answer.json()["state"] != "running":
+            return 200
+        time.sleep(0.01)
+    return 0
+
+import_answer = client.post(
+    "/api/v1/candles/win/import", json={}, headers=headers
+)
+op_import = import_answer.json().get("id")
+import_state = wait_op(op_import) if op_import else import_answer.status_code
+verify_answer = client.post(
+    "/api/v1/candles/win/verify", json={}, headers=headers
+)
+op_verify = verify_answer.json().get("id")
+verify_state = wait_op(op_verify) if op_verify else verify_answer.status_code
+candle_statuses = {
+    "candles": client.get("/api/v1/candles").status_code,
+    "import": import_answer.status_code,
+    "import_state": import_state,
+    "verify": verify_answer.status_code,
+    "verify_state": verify_state,
+    "operation": (
+        client.get(f"/api/v1/operations/{op_import}").status_code
+        if op_import
+        else 0
+    ),
+    "operation_missing": client.get("/api/v1/operations/op-999").status_code,
+    "operation_bad": client.get("/api/v1/operations/bad").status_code,
+    "delete": client.delete(
+        "/api/v1/candles/win", headers={"X-Slab-Client": "1"}
+    ).status_code,
+}
 heavy = sorted(
     name
     for name in list(sys.modules)
@@ -150,6 +188,7 @@ print(
             "statuses": statuses,
             "bad": bad,
             "result_statuses": result_statuses,
+            "candle_statuses": candle_statuses,
             "heavy": heavy,
         }
     )
@@ -213,5 +252,16 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
         "delete_unconfirmed": 409,
         "delete_instrument": 200,
         "delete_missing_instrument": 404,
+    }
+    assert answer["candle_statuses"] == {
+        "candles": 200,
+        "import": 202,
+        "import_state": 200,
+        "verify": 202,
+        "verify_state": 200,
+        "operation": 200,
+        "operation_missing": 404,
+        "operation_bad": 404,
+        "delete": 404,
     }
     assert answer["heavy"] == []

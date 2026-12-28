@@ -137,5 +137,5 @@ def instrument_in_use(instrument: str, searches: list[int]) -> SlabError:
 def _display(value: object) -> str:
     if not isinstance(value, str):
         return "<invalid>"
-    text = value.encode("utf-8", "backslashreplace").decode("ascii")
+    text = value.encode("utf-8", "backslashreplace").decode("utf-8")
     return text[:64]

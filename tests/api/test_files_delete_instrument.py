@@ -49,6 +49,24 @@ def test_delete_instrument_removes_uploaded_files_and_repeats_after_stop(
     assert not sheet.exists()
 
 
+def test_delete_instrument_removes_only_its_import_day(client, project):
+    assert post_instrument(client).status_code == 201
+    days = project / "data" / "import_days"
+    days.mkdir(parents=True)
+    (days / "wdo.txt").write_text("2026-12-28\n", encoding="utf-8")
+    (days / "win.txt").write_text("2026-12-28\n", encoding="utf-8")
+    deleted = client.delete("/api/v1/instruments/wdo", headers=DELETE_HEADERS)
+    assert deleted.status_code == 200, deleted.text
+    assert [path.name for path in days.iterdir()] == ["win.txt"]
+
+    (days / "win.txt").unlink()
+    assert post_instrument(client).status_code == 201
+    (days / "wdo.txt").write_text("2026-12-28\n", encoding="utf-8")
+    deleted = client.delete("/api/v1/instruments/wdo", headers=DELETE_HEADERS)
+    assert deleted.status_code == 200, deleted.text
+    assert not days.exists()
+
+
 def test_delete_instrument_keeps_hand_placed_files(client, project):
     assert post_instrument(client).status_code == 201
     assert upload(client, "data", wdo_rows(), instrument="wdo").status_code == 201

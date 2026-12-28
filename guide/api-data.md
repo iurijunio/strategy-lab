@@ -82,7 +82,8 @@ Change a created instrument with `PATCH /api/v1/config?name=instruments/<name>`.
 - Order: candles, ranges in user strategy files, uploaded files, then the sheet last.
 - Uploaded files under `source_folder` are removed, including empty year folders and the empty source folder. Hand-placed files never change.
 - Uploaded files stay when another instrument sheet uses the same `source_folder`, ignoring case, or cannot be read.
-- A strategy file that becomes empty after removing ranges is deleted.
+- A strategy file that becomes empty after removing ranges is deleted. If you saved ranges of other instruments too, the file stays; `POST /config/reset` restores the factory values.
+- The import day of the instrument in `data_path/import_days/` is removed too.
 - `configs/defaults` and the source folder's hand-placed files are never changed.
 - Repeating the request finishes a delete that stopped halfway.
 - Attempts stay in the database.

@@ -124,6 +124,7 @@ def delete_instrument(root: Path, instrument: str) -> dict[str, Any]:
         deleted_candles, deleted_months = _remove_candles(data_path, instrument)
         changed = _remove_strategy_ranges(root, instrument)
         _remove_uploaded_files(root, data_path, instrument)
+        _remove_import_day(data_path, instrument)
         _delete_sheet(root, instrument)
     return {
         "instrument": instrument,
@@ -222,6 +223,12 @@ def _remove_candles(data_path: Path, instrument: str) -> tuple[int, int]:
             return 0, 0
         raise
     return result.deleted_candles, result.deleted_months
+
+
+def _remove_import_day(data_path: Path, instrument: str) -> None:
+    from strategy_lab.jobs.prepare.import_guard import remove_import_day
+
+    remove_import_day(data_path, instrument)
 
 
 def _remove_strategy_ranges(root: Path, instrument: str) -> list[str]:

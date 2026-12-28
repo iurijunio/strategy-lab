@@ -46,4 +46,5 @@ Agents: read the page that matches the task before acting.
 | Call the HTTP API or build the frontend | [guide/api.md](guide/api.md) |
 | Read result lines, one line or attempts through the API | [guide/api-results.md](guide/api-results.md) |
 | List, create, change and delete instruments through the API | [guide/api-data.md](guide/api-data.md) |
+| List, import, verify and delete candles through the API | [guide/api-candles.md](guide/api-candles.md) |
 | Find where something lives or change code | [guide/architecture.md](guide/architecture.md) |
