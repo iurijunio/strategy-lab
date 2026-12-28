@@ -273,6 +273,7 @@ When the API runs without a window, its output and startup errors go to `data_pa
 | `schema_invalid` | the database file is damaged, a table or column is missing, or a task holds invalid JSON (the error carries `task_id` for a damaged task) | restore the database from a backup, delete the damaged task or move the damaged file aside and import the candles again |
 | `task_not_found` | no task exists with that id | list the jobs and use an existing task id |
 | `line_not_found` | the line id is malformed or no line with it exists in the task | use a line id from `slab search results` |
+| `family_not_found` | the family id is malformed or no family with it exists in the task, or its timeframe join is not ready | list the families of the task and use one of their ids |
 | `round_file_not_found` | a stored round file is missing | run the round again to store its files |
 | `round_file_corrupted` | a stored round file is truncated, foreign or has the wrong layout | delete the round files and run the round again |
 | `round_format_unsupported` | the stored round uses another format version | use the program version that wrote the round |

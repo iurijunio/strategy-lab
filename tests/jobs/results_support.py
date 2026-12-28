@@ -129,7 +129,31 @@ def expected_lines(project, task_id):
     expected.sort(key=lambda item: (-item["median_fr"], *item["_order"]))
     for item in expected:
         item.pop("_order")
+    _attach_family_ids(project.data_path, task_id, folder, expected)
     return expected
+
+
+def _attach_family_ids(data_path, task_id, folder, expected):
+    from strategy_lab.errors import SlabError
+    from strategy_lab.mining.families.family_file import read_family_file
+    from strategy_lab.storage.queue.family_joins import list_family_joins
+
+    ready = {
+        row.timeframe
+        for row in list_family_joins(data_path, task_id)
+        if row.state == "ready"
+    }
+    mapping = {}
+    for timeframe in ready:
+        try:
+            document = read_family_file(folder, timeframe)
+        except SlabError:
+            continue
+        for family in document["families"]:
+            for line_id in family["line_ids"]:
+                mapping[line_id] = family["id"]
+    for item in expected:
+        item["family_id"] = mapping.get(item["id"]) if item["to_scan"] else None
 
 
 def run_small_search(project):

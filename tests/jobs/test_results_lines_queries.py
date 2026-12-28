@@ -218,9 +218,10 @@ def test_line_fields_and_fixed_ids(multi_results):
         params=query_items(page="1", page_size="200"),
     )
     assert payload["lines"]
+    expected_by_id = {item["id"]: item for item in multi_results.lines}
     for line in payload["lines"]:
         assert set(line) == LINE_KEYS
-        assert line["family_id"] is None
+        assert line["family_id"] == expected_by_id[line["id"]]["family_id"]
         assert line["id"] == f"{line['round']}-{line['id'].split('-')[1]}"
         assert line["id"].split("-")[1] == str(int(line["id"].split("-")[1]))
         assert line["round_key"].split(":") == [

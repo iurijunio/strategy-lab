@@ -81,6 +81,13 @@ bad = sorted(
 result_statuses = {
     "lines": client.get("/api/v1/searches/999/lines").status_code,
     "line_bad": client.get("/api/v1/searches/999/lines/bad").status_code,
+    "families": client.get("/api/v1/searches/999/families").status_code,
+    "family_lines": client.get(
+        "/api/v1/searches/999/families/M1-0/lines"
+    ).status_code,
+    "redo_families": client.post(
+        "/api/v1/searches/999/families", json={}, headers=headers
+    ).status_code,
     "attempts": client.get("/api/v1/attempts").status_code,
     "delete_empty": client.post(
         "/api/v1/attempts/delete", json={}, headers=headers
@@ -155,6 +162,9 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
     assert answer["result_statuses"] == {
         "lines": 404,
         "line_bad": 404,
+        "families": 404,
+        "family_lines": 404,
+        "redo_families": 404,
         "attempts": 200,
         "delete_empty": 400,
         "delete_unconfirmed": 409,

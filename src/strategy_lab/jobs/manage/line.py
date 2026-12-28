@@ -3,6 +3,7 @@ from typing import Any
 
 from strategy_lab.errors import SlabError
 from strategy_lab.jobs.manage.common import require_data_path, require_task
+from strategy_lab.jobs.manage.family_store import attach_family_ids
 from strategy_lab.jobs.manage.line_trades import trade_payload
 from strategy_lab.jobs.prepare.configuration import WEEKDAYS, job_plan
 from strategy_lab.jobs.prepare.signature import code_signature
@@ -253,6 +254,7 @@ def compute_line(root: Path, task_id: int, line_id: str) -> dict[str, Any]:
         sheet=sheet,
         rules=rules,
     )
+    attach_family_ids(data_path, task, [line])
     return {
         "line": line,
         "check": check,

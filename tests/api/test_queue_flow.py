@@ -16,6 +16,7 @@ from queue_support import (
 
 from strategy_lab.jobs.worker.loop import run_worker
 from strategy_lab.platform.file_lock import file_lock
+from strategy_lab.storage.queue.family_joins import list_family_joins
 from strategy_lab.storage.queue.tasks import create_task, get_task
 
 
@@ -168,6 +169,16 @@ def test_criterion_3_search_finishes_after_api_closed_matches_uninterrupted(tmp_
             }
         wait_until(
             lambda: get_task(api_project.data_path, task_id).state == "done",
+            timeout=180,
+        )
+        wait_until(
+            lambda: (
+                [
+                    join.state
+                    for join in list_family_joins(api_project.data_path, task_id)
+                ]
+                == ["ready"]
+            ),
             timeout=180,
         )
     finally:

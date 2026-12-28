@@ -1,6 +1,6 @@
 # API
 
-The HTTP API is the only interface of the frontend. This page covers device, configuration, search plan, search creation, worker and queue routes. For result lines, one opened line and attempts, see [API results](api-results.md). Families, candles and file routes do not exist yet.
+The HTTP API is the only interface of the frontend. This page covers device, configuration, search plan, search creation, worker and queue routes. For result lines, one opened line, families and attempts, see [API results](api-results.md). Candles and file routes do not exist yet.
 
 ## Open the API
 

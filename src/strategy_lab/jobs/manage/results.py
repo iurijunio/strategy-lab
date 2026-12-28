@@ -5,6 +5,7 @@ from typing import Any
 
 from strategy_lab.errors import SlabError
 from strategy_lab.jobs.manage.common import require_data_path, require_task
+from strategy_lab.jobs.manage.family_store import attach_family_ids
 from strategy_lab.jobs.state.folders import resolve_task_folder
 from strategy_lab.mining.files.round_decode import (
     MEMORY_ERRORS,
@@ -119,7 +120,7 @@ def _load_rounds(connection, data_path: Path, task, selected) -> None:
             ) from None
 
 
-def _query_cached(data_path, task, finished, selected, options):
+def _query_cached(data_path, task, finished, selected, options, line_keys=None):
     folder = resolve_task_folder(data_path, task.id, task.result_folder)
     rounds = [(row.round_number, row.round_key) for row in finished]
     wanted = [(row.round_number, row.round_key) for row in selected]
@@ -127,7 +128,7 @@ def _query_cached(data_path, task, finished, selected, options):
         with cached_results_connection(
             data_path, task.id, folder, rounds, wanted
         ) as conn:
-            total = count_results(conn, options=options)
+            total = count_results(conn, options=options, line_keys=line_keys)
             if options.page > _total_pages(total, options.page_size):
                 lines = []
             else:
@@ -135,6 +136,7 @@ def _query_cached(data_path, task, finished, selected, options):
                 lines = fetch_results_page(
                     conn,
                     options=options,
+                    line_keys=line_keys,
                     limit=options.page_size,
                     offset=offset,
                 )
@@ -144,6 +146,7 @@ def _query_cached(data_path, task, finished, selected, options):
         raise query_memory_error(
             f"The results query for task {task.id} ran out of memory."
         ) from None
+    attach_family_ids(data_path, task, lines)
     return total, lines
 
 
@@ -192,6 +195,7 @@ def search_lines(
     task_id: int,
     *,
     params: Iterable[tuple[str, str]] = (),
+    line_keys=None,
 ) -> dict[str, Any]:
     options = parse_line_query(params)
     data_path = require_data_path(root, task_id)
@@ -201,7 +205,14 @@ def search_lines(
     if options.sort.startswith(PARAMETER_PREFIX):
         declaration = get_declaration(task.strategy)
         validate_parameter_sort(options, [param.name for param in declaration.params])
-    total, lines = _query_cached(data_path, task, finished, selected, options)
+    total, lines = _query_cached(
+        data_path,
+        task,
+        finished,
+        selected,
+        options,
+        line_keys=line_keys,
+    )
     return {
         "task_id": task.id,
         "strategy": task.strategy,

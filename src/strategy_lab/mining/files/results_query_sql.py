@@ -35,7 +35,9 @@ _PARAMETER_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _where_parts(
-    options: LineQuery | None, sweep_only: bool
+    options: LineQuery | None,
+    sweep_only: bool,
+    line_keys: Any = None,
 ) -> tuple[list[str], list[Any]]:
     clauses: list[str] = []
     params: list[Any] = []
@@ -70,13 +72,23 @@ def _where_parts(
             params.append(options.min_net)
     if sweep_only or (options is not None and options.sweep):
         clauses.append("to_scan = true")
+    if line_keys is not None:
+        clauses.append(
+            "(round_number, line_index) IN "
+            "(SELECT unnest(?::BIGINT[]), unnest(?::BIGINT[]))"
+        )
+        params.append([int(round_number) for round_number, _ in line_keys])
+        params.append([int(line_index) for _, line_index in line_keys])
     return clauses, params
 
 
 def where_clause(
-    options: LineQuery | None = None, *, sweep_only: bool = False
+    options: LineQuery | None = None,
+    *,
+    sweep_only: bool = False,
+    line_keys: Any = None,
 ) -> tuple[str, list[Any]]:
-    clauses, params = _where_parts(options, sweep_only)
+    clauses, params = _where_parts(options, sweep_only, line_keys)
     if not clauses:
         return "", params
     return " WHERE " + " AND ".join(clauses), params

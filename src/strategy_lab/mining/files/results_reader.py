@@ -121,8 +121,13 @@ def count_results(
     *,
     options: LineQuery | None = None,
     sweep_only: bool = False,
+    line_keys=None,
 ) -> int:
-    where, params = where_clause(options, sweep_only=sweep_only)
+    where, params = where_clause(
+        options,
+        sweep_only=sweep_only,
+        line_keys=line_keys,
+    )
     return int(
         connection.execute(f"SELECT COUNT(*) FROM results{where}", params).fetchone()[0]
     )
@@ -133,10 +138,15 @@ def fetch_results_page(
     *,
     options: LineQuery | None = None,
     sweep_only: bool = False,
+    line_keys=None,
     limit: int = 20,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
-    where, params = where_clause(options, sweep_only=sweep_only)
+    where, params = where_clause(
+        options,
+        sweep_only=sweep_only,
+        line_keys=line_keys,
+    )
     order, order_params = order_clause(options)
     query = f"SELECT {RESULT_SELECT} FROM results{where}{order} LIMIT ? OFFSET ?"
     rows = connection.execute(

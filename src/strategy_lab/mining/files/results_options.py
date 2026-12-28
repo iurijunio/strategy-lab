@@ -139,6 +139,7 @@ def parse_line_query(
     params: Iterable[tuple[str, str]] = (),
     *,
     max_page_size: int | None = 200,
+    extra_sorts: Iterable[str] = (),
 ) -> LineQuery:
     if isinstance(params, Mapping):
         raise TypeError(
@@ -221,7 +222,7 @@ def parse_line_query(
             raise usage_error(
                 "sort", f"Unknown sort column '{sort}' in parameter 'sort'."
             )
-    elif sort not in FIXED_SORTS:
+    elif sort not in FIXED_SORTS and sort not in set(extra_sorts):
         raise usage_error("sort", f"Unknown sort column '{sort}' in parameter 'sort'.")
     order = values.get("order", "desc")
     if order not in ORDERS:

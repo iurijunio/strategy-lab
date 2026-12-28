@@ -134,6 +134,45 @@ Response:
 - Opening a line takes a few seconds. Other routes, including `GET /health`, keep answering while it runs.
 - Line openings run one at a time; a client that disconnects during one does not cancel it, which ends in about 4 s, is bounded by the 120 s timeout, and leaves no process.
 
+## Families
+
+`GET /api/v1/searches/{task_id}/families` lists families in pages, in the line list frame with `total_families` and `families`. Only timeframes whose join state is `ready` appear.
+
+Filters follow the line list and a family appears when at least one of its lines passes all of them. `sweep` is accepted and changes nothing here. Family numbers, ranges and windows are always of the whole family. `sort` accepts `timeframe`, `lines`, `best_fr` and `median_fr`; default `median_fr`, `desc`. Ties keep formation order in both directions.
+
+```json
+{
+  "id": "M5-7",
+  "timeframe": "M5",
+  "rounds": [8, 10],
+  "directions": ["both"],
+  "stop_types": ["points", "percent"],
+  "target_types": ["stop_multiple"],
+  "exit_modes": ["no_signal_exit", "opposite_signal"],
+  "lines": 13,
+  "best_fr": 9.35,
+  "median_fr": 6.1,
+  "ranges_to_test": {
+    "parameters": {"channel_period": {"min": 279, "max": 400}},
+    "stop": {"points": {"min": 245, "max": 380}},
+    "target": {"min": 1.5, "max": 3.0}
+  },
+  "windows": [{"start": "14:00", "end": "18:00", "close": "18:00"}],
+  "weekday_groups": [["mon", "tue", "wed", "thu", "fri"]],
+  "cover_line": {"id": "10-532", "...": "full line item"}
+}
+```
+
+- `cover_line` represents the family in the list; the other lines still count. `lines` is the number of lines. Equal `min` and `max` mean the value does not vary; `stop` lists only present stop types.
+- Family ids can change after a redo; line ids never change.
+- `family_id` on any line has a value only when its timeframe join is `ready` and the line goes to the sweep; otherwise it is `null`.
+
+`GET /api/v1/searches/{task_id}/families/{family_id}/lines` returns one family's lines with the line list filters, sorting, pages and frame. A malformed or unknown id, or a timeframe whose join is not `ready`, gives `404` `family_not_found`.
+
+`POST /api/v1/searches/{task_id}/families` redoes every finished timeframe. It answers `id`, `families` (as in `GET /api/v1/jobs/{task_id}`) and `worker` (as in `GET /api/v1/worker`). Old families disappear until the new join is ready. It refuses with `409` `task_state_invalid` while the task or one of its joins is `queued` or `running`, or when no timeframe has finished.
+
+- Missing family file: `404` `family_file_not_found`. Damaged or unknown version: `500` `family_file_corrupted` or `500` `family_format_unsupported`.
+
 ## List attempts
 
 `GET /api/v1/attempts` accepts optional `strategy`, `instrument`, `page` and `page_size`. Defaults are page `1` and size `20`. Maximum size is 200.

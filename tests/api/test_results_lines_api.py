@@ -45,7 +45,10 @@ def test_lines_fields_types_and_pages(api_multi):
         assert payload["total_pages"] == total_pages
         expected_page, _, _ = reference_page(expected, {}, page=1, page_size=200)
         assert payload["lines"] == expected_page
-        assert all(item["family_id"] is None for item in payload["lines"])
+        assert all(
+            (item["family_id"] is None) == (not item["to_scan"])
+            for item in payload["lines"]
+        )
 
         default = client.get(_lines_url(api_multi.task_id))
         assert default.status_code == 200
