@@ -5,7 +5,6 @@ AREAS = {
     "new_search": "Nova busca",
     "lines": "Linhas",
 }
-AREA_PENDING = "Esta área ainda não está pronta."
 MENU_TITLE = "Menu"
 
 DEVICE = "Aparelho"
@@ -123,6 +122,98 @@ FIELD_PROBLEMS = {
     "directions": "Marque pelo menos uma direção.",
 }
 
+NOT_VALIDATED = "Resultados ainda não validados: faltam varredura, WFA e holdout."
+CHOOSE_SEARCH = "Escolha uma busca na área Painel."
+NO_FILTERED_LINES = "Nenhuma linha passa nestes filtros."
+PAGE = "Página"
+NEXT_PAGE = "Próxima página"
+PREVIOUS_PAGE = "Página anterior"
+FILTERS = "Filtros"
+RELOAD = "Atualizar"
+ANY = "todos"
+TIME_EXAMPLE = "hh:mm"
+WEEKDAYS = {"mon": "seg", "tue": "ter", "wed": "qua", "thu": "qui", "fri": "sex"}
+LINE_FILTERS = {
+    "timeframe": "Tempo",
+    "direction": "Direção",
+    "start_from": "Entrada de",
+    "end_until": "Entrada até",
+    "min_fr": "FR mínimo",
+    "min_trades": "Operações mín.",
+    "min_net": "Lucro mínimo",
+    "sweep": "Só varredura",
+    "sort": "Ordenar por",
+    "ascending": "Menor primeiro",
+    "weekdays": "Dias",
+}
+FILTER_PROBLEM = (
+    "Filtro recusado no campo marcado. Horário tem dois dígitos na hora e nos minutos. "
+    "Números usam vírgula nos decimais e nenhum ponto."
+)
+LINE_COLUMNS = {
+    "timeframe": "Tempo",
+    "direction": "Direção",
+    "median_fr": "FR mediano",
+    "best_fr": "Melhor FR",
+    "trades": "Operações",
+    "net": "Lucro",
+    "drawdown": "Queda máx.",
+    "stop": "Stop",
+    "target": "Alvo",
+    "window.start": "Primeira entrada",
+    "window.end": "Última entrada",
+    "weekdays": "Dias",
+    "stop_type": "Tipo de stop",
+    "exit_mode": "Saída",
+    "round": "Rodada",
+    "members": "Quase-cópias",
+}
+SWEEP = "Vai para a varredura"
+STOP_TYPES = {"points": "pontos", "percent": "porcentagem"}
+STOP_UNITS = {"points": "pontos", "percent": "%"}
+EXIT_MODES = {
+    "opposite_signal": "sinal contrário fecha",
+    "no_signal_exit": "sinal não fecha",
+    "reverse": "vira a mão",
+    "own_exit": "saída própria",
+}
+LINE_REASONS = {"best_fr_below_seed_min": "melhor FR abaixo do mínimo"}
+
+BACK = "Voltar"
+OPENED_LINE = "Linha {line} da busca #{task}"
+ENTRIES = "Entradas"
+FORCED_CLOSE = "Fechamento forçado"
+TIMES_THE_STOP = "o stop"
+CALCULATING = "Calculando as operações. Leva alguns segundos; Esc volta antes do fim."
+NO_TRADES = "Nenhuma operação nesta linha."
+LINE_DIFFERENT = "O cálculo refeito deu diferente do gravado."
+LINE_CODE_CHANGED = "O código do projeto mudou depois desta busca."
+STORED = "gravado"
+RECOMPUTED = "refeito"
+TRADE_COLUMNS = (
+    "Nº",
+    "Lado",
+    "Entrada",
+    "Saída",
+    "Preço entrada",
+    "Preço saída",
+    "Motivo",
+    "Resultado",
+    "Stop",
+    "Alvo",
+    "Bruto",
+    "Custos",
+    "MAE",
+    "MFE",
+    "Ambígua",
+)
+EXIT_REASONS = {
+    "stop": "stop",
+    "target": "alvo",
+    "signal": "sinal",
+    "close_time": "horário",
+}
+
 RETRY = "Tentar de novo"
 QUIT = "Sair"
 QUIT_HELP = "Para sair do painel, use Ctrl+Q."
@@ -147,12 +238,16 @@ ERRORS = {
     "config_invalid_value": "A API recusou um valor da configuração.",
     "config_not_found": "Falta um arquivo de configuração.",
     "config_unknown_field": "A configuração tem um campo que a API não conhece.",
+    "candles_not_found": "Faltam os candles usados nesta busca.",
+    "line_not_found": "Esta linha não existe mais nesta busca.",
     "memory_limit": "A memória passou do limite configurado para o aparelho.",
     "query_memory_limit": "A consulta das linhas passou do limite de memória.",
     "round_file_corrupted": "Um arquivo de resultados desta busca está danificado.",
     "round_file_not_found": "Falta um arquivo de resultados desta busca.",
+    "round_not_finished": "A rodada desta linha ainda não terminou.",
     "schema_invalid": "O banco de dados tem uma busca com dados danificados.",
     "schema_unsupported": "O banco de dados é de uma versão mais nova do projeto.",
+    "wait_timeout": "O cálculo demorou demais. Feche programas pesados e tente de novo.",
     "wal_unavailable": "O banco de dados está ocupado ou não pode ser aberto.",
     "task_not_found": "Esta busca não existe mais.",
     "task_state_invalid": "A busca não aceita essa ação no estado em que está agora.",

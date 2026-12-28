@@ -6,7 +6,7 @@ import httpx
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Container, Horizontal, VerticalScroll
+from textual.containers import Container, Horizontal
 from textual.screen import Screen
 from textual.widgets import Button, ContentSwitcher, Footer, OptionList, Static
 from textual.widgets.option_list import Option
@@ -16,6 +16,7 @@ from strategy_lab.tui.api.address import api_base_url
 from strategy_lab.tui.api.client import ApiClient, ApiRefusal
 from strategy_lab.tui.api.session import ApiSession
 from strategy_lab.tui.dashboard import Dashboard
+from strategy_lab.tui.lines import Lines
 from strategy_lab.tui.new_search import NewSearch, SearchCreated
 from strategy_lab.tui.problems import problem_text
 from strategy_lab.tui.status import Status, status_line
@@ -46,6 +47,7 @@ class SlabTui(App[None]):
         self.api_session = ApiSession(root, ApiClient(api_base_url(root), transport))
         self.api_status = Status()
         self.strategy_labels: dict[str, str] = {}
+        self.parameter_labels: dict[str, dict[str, str]] = {}
 
     @property
     def main_screen(self) -> Screen:
@@ -67,8 +69,7 @@ class SlabTui(App[None]):
             with ContentSwitcher(id="areas", initial="dashboard"):
                 yield Dashboard(id="dashboard", classes="area")
                 yield NewSearch(id="new_search", classes="area")
-                with VerticalScroll(id="lines", classes="area"):
-                    yield Static(texts.AREA_PENDING)
+                yield Lines(id="lines", classes="area")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -94,6 +95,8 @@ class SlabTui(App[None]):
         menu.highlighted = menu.get_option_index(area)
         if area == "new_search":
             self.query_one(NewSearch).open()
+        elif area == "lines":
+            self.query_one(Lines).open(self.query_one(Dashboard).selected_task)
         else:
             self.query_one(f"#{area}").focus()
 
@@ -161,7 +164,7 @@ class SlabTui(App[None]):
             platform = health.get("platform")
             worker = await client.get("/worker")
             if not self.strategy_labels:
-                self.strategy_labels = _labels(await client.get("/strategies"))
+                self._keep_labels(await client.get("/strategies"))
             tasks = (await client.get("/jobs"))["tasks"]
         except ApiRefusal as exc:
             return Status(
@@ -183,6 +186,13 @@ class SlabTui(App[None]):
             tasks=tasks,
         )
 
+    def _keep_labels(self, answer: dict[str, Any]) -> None:
+        items = answer["strategies"]
+        self.strategy_labels = {item["name"]: item["label"] for item in items}
+        self.parameter_labels = {
+            item["name"]: item["parameter_labels"] for item in items
+        }
+
     def _show_status(self, status: Status) -> None:
         self.api_status = status
         screen = self.main_screen
@@ -193,10 +203,6 @@ class SlabTui(App[None]):
         screen.set_class(status.is_old, "-old")
         if status.tasks is not None:
             screen.query_one(Dashboard).show_tasks(status.tasks)
-
-
-def _labels(answer: dict[str, Any]) -> dict[str, str]:
-    return {item["name"]: item["label"] for item in answer["strategies"]}
 
 
 def _worker_failure(worker: dict[str, Any], tasks: list[dict[str, Any]]) -> str | None:

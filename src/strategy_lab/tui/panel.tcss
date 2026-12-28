@@ -161,16 +161,18 @@ Screen.-old .frame {
 }
 
 #new_search Checkbox > .toggle--button,
+#filters Checkbox > .toggle--button,
 #marks SelectionList > .selection-list--button,
 #marks SelectionList > .selection-list--button-highlighted {
     color: $panel;
 }
 
-#new_search Checkbox.-on > .toggle--button {
+#new_search Checkbox.-on > .toggle--button,
+#filters Checkbox.-on > .toggle--button {
     color: $text-success;
 }
 
-#new_search .-refused {
+#new_search .-refused, #filters .-refused {
     background: $error 40%;
 }
 
@@ -180,6 +182,65 @@ Screen.-old .frame {
 
 #create Button {
     margin-right: 2;
+}
+
+#lines Static, #opened Static {
+    height: auto;
+}
+
+.not-validated, #lines-note, #line-check, #line-note {
+    color: $warning;
+}
+
+#filters {
+    layout: grid;
+    grid-size: 4;
+    grid-rows: auto;
+    grid-gutter: 0 2;
+    height: auto;
+    margin: 1 0;
+}
+
+Screen.-narrow #filters {
+    grid-size: 2;
+}
+
+.filter {
+    height: auto;
+}
+
+.filter-name {
+    width: 15;
+    color: $text-muted;
+}
+
+.filter Input, .filter Select {
+    width: 1fr;
+}
+
+.filter Checkbox {
+    width: 8;
+}
+
+#days {
+    column-span: 2;
+    height: auto;
+}
+
+#days Checkbox {
+    margin-right: 1;
+}
+
+#line-rows, #trades {
+    min-height: 8;
+}
+
+LineScreen {
+    background: $background;
+}
+
+#opened {
+    height: 1fr;
 }
 
 Confirm {

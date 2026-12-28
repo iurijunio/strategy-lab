@@ -67,6 +67,15 @@ def table_rows(app, selector):
     }
 
 
+def brazilian(value, places=2):
+    whole, _, rest = f"{abs(value):.{places}f}".partition(".")
+    groups = []
+    while whole:
+        groups.insert(0, whole[-3:])
+        whole = whole[:-3]
+    return ("-" if value < 0 else "") + ".".join(groups) + ("," + rest if rest else "")
+
+
 async def wait_until(pilot, condition, seconds=30):
     deadline = time.monotonic() + seconds
     while not condition():

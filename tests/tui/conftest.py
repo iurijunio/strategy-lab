@@ -32,3 +32,15 @@ def api_transport(project):
     from panel_support import api_over
 
     return api_over(project)
+
+
+@pytest.fixture(scope="session")
+def finished(tmp_path_factory):
+    from panel_support import ROOT_DEFAULTS
+    from results_multi import build_multi_project
+
+    multi = build_multi_project(tmp_path_factory.mktemp("panel-multi"))
+    configs = multi.root / "configs"
+    shutil.copyfile(ROOT_DEFAULTS / "api.json", configs / "defaults" / "api.json")
+    (configs / "api.json").write_text(json.dumps({"port": 18765}), encoding="utf-8")
+    return multi

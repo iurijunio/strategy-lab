@@ -10,6 +10,7 @@ from textual.widgets import DataTable, ProgressBar, Static
 from strategy_lab.tui import formats, texts, theme
 from strategy_lab.tui.api.client import ApiRefusal
 from strategy_lab.tui.confirm import Confirm
+from strategy_lab.tui.line_screen import LineScreen
 from strategy_lab.tui.problems import problem_text
 from strategy_lab.tui.tables import current_key, fill_table
 
@@ -42,6 +43,7 @@ class Dashboard(VerticalScroll):
         self._tasks: dict[str, dict[str, Any]] = {}
         self._selected: str | None = None
         self._loaded_rounds: int | None = None
+        self._best: dict[str, dict[str, Any]] = {}
         self._busy = False
 
     def compose(self) -> ComposeResult:
@@ -69,6 +71,10 @@ class Dashboard(VerticalScroll):
     def on_focus(self) -> None:
         self.query_one("#queue").focus()
 
+    @property
+    def selected_task(self) -> dict[str, Any] | None:
+        return self._tasks.get(self._selected or "")
+
     def show_tasks(self, tasks: list[dict[str, Any]]) -> None:
         newest_first = sorted(tasks, key=lambda task: task["id"], reverse=True)
         self._tasks = {str(task["id"]): task for task in newest_first}
@@ -88,7 +94,7 @@ class Dashboard(VerticalScroll):
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if action != "task":
             return True
-        task = self._tasks.get(self._selected or "")
+        task = self.selected_task
         if task is None:
             return None
         if parameters[0] == "start":
@@ -98,6 +104,13 @@ class Dashboard(VerticalScroll):
     @on(DataTable.RowHighlighted, "#queue")
     def _row_changed(self) -> None:
         self._select(current_key(self.query_one("#queue", DataTable)))
+
+    @on(DataTable.RowSelected, "#best")
+    def _line_selected(self, event: DataTable.RowSelected) -> None:
+        task, line = self.selected_task, self._best.get(event.row_key.value)
+        if task and line:
+            labels = self.app.parameter_labels.get(task["strategy"], {})
+            self.app.push_screen(LineScreen(task["id"], line, labels))
 
     def _select(self, key: str | None) -> None:
         if key == self._selected:
@@ -203,7 +216,8 @@ class Dashboard(VerticalScroll):
             bar.update(total=total, progress=tests)
 
     def _show_best(self, lines: list[dict[str, Any]], note: str) -> None:
-        rows = {line["id"]: _best_row(line) for line in lines}
+        self._best = {line["id"]: line for line in lines}
+        rows = {key: _best_row(line) for key, line in self._best.items()}
         fill_table(self.query_one("#best", DataTable), rows)
         self._show_note("#best-note", note)
 
