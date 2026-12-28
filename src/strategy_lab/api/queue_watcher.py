@@ -9,7 +9,7 @@ from strategy_lab.jobs.state.worker_lock import worker_lock_held
 from strategy_lab.jobs.state.worker_process import start_worker
 from strategy_lab.storage.database import DATABASE_FILENAME
 from strategy_lab.storage.queue.models import now_iso
-from strategy_lab.storage.queue.task_refs import list_task_refs
+from strategy_lab.storage.queue.task_refs import list_join_refs, list_task_refs
 
 POLL_SECONDS = 3.0
 START_TIMEOUT_SECONDS = 60.0
@@ -19,6 +19,7 @@ WORKER_RUNNING = "worker_running"
 WORKER_START_FAILED = "worker_start_failed"
 INTERNAL_ERROR = "internal_error"
 MOVED_STATES = frozenset({"running", "done", "failed"})
+JOIN_STATES = {"ready": "done"}
 
 
 def _error_code_message(exc: Exception) -> tuple[str, str]:
@@ -104,9 +105,7 @@ class QueueWatcher:
             can_open = self._refresh_own_locked(now, allow_timeout=True)
             refs = self._read_refs_locked()
             current = {
-                task_id
-                for task_id, state, requested in refs
-                if state == "queued" and requested
+                key for key, state, requested in refs if state == "queued" and requested
             }
             if current - self._known_requested:
                 self._failure_streak = 0
@@ -231,24 +230,29 @@ class QueueWatcher:
         if not self._own_snapshot:
             return False
         states = self._task_states_locked()
-        return any(states.get(task_id) != "queued" for task_id in self._own_snapshot)
+        return any(states.get(key) != "queued" for key in self._own_snapshot)
 
     def _snapshot_moved_locked(self) -> bool:
         if not self._own_snapshot:
             return False
         states = self._task_states_locked()
-        return any(
-            states.get(task_id) in MOVED_STATES for task_id in self._own_snapshot
-        )
+        return any(states.get(key) in MOVED_STATES for key in self._own_snapshot)
 
-    def _task_states_locked(self) -> dict[int, str]:
-        return {task_id: state for task_id, state, _ in self._read_refs_locked()}
+    def _task_states_locked(self) -> dict[Any, str]:
+        return {key: state for key, state, _ in self._read_refs_locked()}
 
-    def _read_refs_locked(self) -> list[tuple[int, str, bool]]:
+    def _read_refs_locked(self) -> list[tuple[Any, str, bool]]:
         data_path = data_path_for(self._root, create=False)
         if not (data_path / DATABASE_FILENAME).is_file():
             return []
-        return list_task_refs(data_path)
+        refs = [
+            (("task", task_id), state, bool(requested))
+            for task_id, state, requested in list_task_refs(data_path)
+        ]
+        for task_id, timeframe, state in list_join_refs(data_path):
+            normalized = JOIN_STATES.get(state, state)
+            refs.append((("join", task_id, timeframe), normalized, state == "queued"))
+        return refs
 
     def _probe_lock_locked(self) -> bool:
         return worker_lock_held(data_path_for(self._root, create=False))

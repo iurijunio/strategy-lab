@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from strategy_lab.errors import SlabError
 from strategy_lab.jobs.manage.common import (
     require_data_path,
     task_state_invalid,
@@ -26,6 +27,13 @@ def delete_job(root: Path, task_id: int) -> dict[str, Any]:
     outcome = delete_task_unless_running(data_path, task_id)
     if outcome is None:
         raise task_not_found(task_id)
+    if outcome == "join_running":
+        raise SlabError(
+            "task_state_invalid",
+            f"Task {task_id} has a running family join; delete is not allowed.",
+            "Wait for the family join to finish before deleting the task.",
+            details={"state": "join_running"},
+        )
     if outcome != "deleted":
         raise task_state_invalid(
             task_id,

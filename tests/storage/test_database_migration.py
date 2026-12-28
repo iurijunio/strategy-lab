@@ -96,8 +96,8 @@ def test_new_database_migrates_to_latest_version(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert database.SCHEMA_VERSION == 4
-    assert version == 4
+    assert database.SCHEMA_VERSION == 5
+    assert version == 5
     assert {
         "candle_files",
         "tasks",
@@ -154,7 +154,7 @@ def test_failed_migration_leaves_v1_intact_and_usable(tmp_path, monkeypatch):
     assert "tasks" not in tables
     monkeypatch.setattr(database, "MIGRATIONS", original)
     with database.open_database(folder) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
         assert connection.execute("SELECT * FROM candle_files").fetchall() == [ROW]
 
 
@@ -200,7 +200,7 @@ def test_killed_process_in_migration_leaves_v1_intact(tmp_path):
     assert "tasks" not in tables
     assert "rounds" not in tables
     with database.open_database(folder) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
         assert connection.execute("SELECT * FROM candle_files").fetchall() == [ROW]
 
 
@@ -242,10 +242,10 @@ def test_two_processes_open_v1_at_once(tmp_path):
         out, err = process.communicate(timeout=60)
         assert process.returncode == 0, err
         outputs.append(out.strip())
-    assert sorted(outputs) == ["4 1 4", "4 1 4"]
+    assert sorted(outputs) == ["5 1 5", "5 1 5"]
     connection = sqlite3.connect(folder / "slab.db")
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
         assert connection.execute("SELECT * FROM candle_files").fetchall() == [ROW]
     finally:
         connection.close()
@@ -376,7 +376,7 @@ def test_v2_database_migrates_to_latest_keeping_rows(tmp_path):
     with database.open_database(folder):
         pass
     version, tasks, rounds, attempts, pending, columns = read_v2_rows(folder)
-    assert version == 4
+    assert version == 5
     assert tasks == [V2_TABLES["tasks"]]
     assert rounds == [V2_TABLES["rounds"]]
     assert attempts == [V2_TABLES["attempts"]]
@@ -423,7 +423,7 @@ def test_failed_migration_from_v2_to_v3_rolls_back_to_v2(tmp_path, monkeypatch):
     with database.open_database(folder):
         pass
     version, tasks, rounds, attempts, pending, columns = read_v2_rows(folder)
-    assert version == 4
+    assert version == 5
     assert tasks == [V2_TABLES["tasks"]]
     assert pending == [(7, None)]
 
@@ -489,9 +489,9 @@ def test_two_processes_open_v2_at_once_both_end_at_latest(tmp_path):
         out, err = process.communicate(timeout=60)
         assert process.returncode == 0, err
         outputs.append(out.strip())
-    assert sorted(outputs) == ["4 1 4", "4 1 4"]
+    assert sorted(outputs) == ["5 1 5", "5 1 5"]
     version, tasks, rounds, attempts, pending, columns = read_v2_rows(folder)
-    assert version == 4
+    assert version == 5
     assert tasks == [V2_TABLES["tasks"]]
     assert pending == [(7, None)]
     assert columns == ["task_id", "result_folder"]

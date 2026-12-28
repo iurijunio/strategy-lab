@@ -28,3 +28,21 @@ def task_result_folder(data_path: Path, task_id: int) -> tuple[bool, str | None]
     if row is None:
         return False, None
     return True, row[0]
+
+
+def list_join_refs(data_path: Path) -> list[tuple[int, str, str]]:
+    with open_database(data_path) as connection:
+        rows = connection.execute(
+            "SELECT task_id, timeframe, state FROM family_joins "
+            "ORDER BY task_id, timeframe"
+        ).fetchall()
+    return [(int(row[0]), str(row[1]), str(row[2])) for row in rows]
+
+
+def list_running_join_refs(data_path: Path) -> list[tuple[int, str]]:
+    with open_database(data_path) as connection:
+        rows = connection.execute(
+            "SELECT task_id, timeframe FROM family_joins "
+            "WHERE state = 'running' ORDER BY task_id, timeframe"
+        ).fetchall()
+    return [(int(row[0]), str(row[1])) for row in rows]

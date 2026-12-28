@@ -48,8 +48,8 @@ def test_v3_database_migrates_to_4_keeping_every_row_and_defaults(tmp_path):
             "SELECT id, request_json, click_configuration_json, run_requested "
             "FROM tasks ORDER BY id"
         ).fetchall()
-    assert version == 4
-    assert database.SCHEMA_VERSION == 4
+    assert version == 5
+    assert database.SCHEMA_VERSION == 5
     assert original_rows(folder) == before
     assert new_rows == [(row[0], None, None, 0) for row in TASKS]
     task = get_task(folder, 4)
@@ -114,7 +114,7 @@ def test_failed_migration_4_rolls_back_whole_v3(tmp_path, monkeypatch):
     assert original_rows(folder) == before
     monkeypatch.setattr(database, "MIGRATIONS", original)
     with database.open_database(folder) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
     assert original_rows(folder) == before
 
 
@@ -154,5 +154,5 @@ def test_killed_process_during_migration_4_rolls_back_whole_v3(tmp_path):
         connection.close()
     assert original_rows(folder) == before
     with database.open_database(folder) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
     assert original_rows(folder) == before

@@ -146,6 +146,9 @@ def prepare_task(
         code_signature=current_signature,
         total_rounds=len(job.plan.rounds),
         result_folder=result_folder,
+        family_timeframes=tuple(
+            dict.fromkeys(item.timeframe for item in job.plan.rounds)
+        ),
     )
     if updated is None:
         raise task_not_found(task.id)

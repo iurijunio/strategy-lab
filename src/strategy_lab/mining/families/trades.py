@@ -1,4 +1,6 @@
+from collections import OrderedDict
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+import threading
 
 import numpy as np
 
@@ -20,9 +22,41 @@ from trading_core.engine.regions_inputs import market_from_rules
 from trading_core.engine.rules import Rules
 from trading_core.engine.timeframe import resample
 
+MARKET_CACHE_SIZE = 16
+
+
+class _MarketCache:
+    def __init__(self, limit: int = MARKET_CACHE_SIZE):
+        self._limit = max(1, int(limit))
+        self._lock = threading.Lock()
+        self._items: OrderedDict = OrderedDict()
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._items)
+
+    def get_or_build(self, key, build):
+        with self._lock:
+            existing = self._items.get(key)
+            if existing is not None:
+                self._items.move_to_end(key)
+                return existing
+        value = build()
+        with self._lock:
+            existing = self._items.get(key)
+            if existing is not None:
+                self._items.move_to_end(key)
+                return existing
+            self._items[key] = value
+            while len(self._items) > self._limit:
+                self._items.popitem(last=False)
+            return value
+
+
 def _check(stop_check):
     if stop_check is not None:
         stop_check()
+
 
 def _bars(candles):
     return {
@@ -33,6 +67,7 @@ def _bars(candles):
         "close": candles.close,
         "volume": candles.volume,
     }
+
 
 def _resampled(bars, minutes):
     grouped, last = resample(
@@ -55,6 +90,7 @@ def _resampled(bars, minutes):
         last=np.ascontiguousarray(last, dtype=np.int64),
     )
 
+
 def _values(strategy, line):
     parameters = line["parameters"]
     values = {}
@@ -69,6 +105,7 @@ def _values(strategy, line):
         values[param.name] = parameters[param.name]
     return values
 
+
 def _weekdays(line):
     days = []
     for name in line["weekdays"]:
@@ -81,6 +118,7 @@ def _weekdays(line):
         days.append(WEEKDAYS.index(name) + 1)
     return tuple(sorted(days))
 
+
 def _window_minutes(line):
     window = line["window"]
     return (
@@ -88,6 +126,7 @@ def _window_minutes(line):
         minutes_value(window["end"]),
         minutes_value(window["close"]),
     )
+
 
 def make_rules(line, sheet, capacity):
     (
@@ -131,6 +170,7 @@ def make_rules(line, sheet, capacity):
         capacity=capacity,
     )
 
+
 def _numbers(trades, sheet, rules):
     side = trades.side.astype(np.int64)
     entry_px = trades.entry_px.astype(np.int64)
@@ -158,20 +198,27 @@ def _numbers(trades, sheet, rules):
         "best_fr": total / drawdown,
     }
 
-def _recompute_one(line, strategy, sheet, bars, resampled, day_id, minute):
+
+def _recompute_one(
+    line, strategy, sheet, bars, resampled, day_id, minute, market_cache
+):
     values = _values(strategy, line)
     resolved = resolve_values(strategy, values)
     signals = compute_compact_signals(strategy, resolved, resampled, sheet)
     base_rules = make_rules(line, sheet, 1)
-    market = fast.market_from_arrays(
-        bars["open"],
-        bars["high"],
-        bars["low"],
-        bars["close"],
-        day_id,
-        minute,
-        base_rules.weekdays,
-        base_rules.forced_close,
+    key = (base_rules.weekdays, base_rules.forced_close)
+    market = market_cache.get_or_build(
+        key,
+        lambda: fast.market_from_arrays(
+            bars["open"],
+            bars["high"],
+            bars["low"],
+            bars["close"],
+            day_id,
+            minute,
+            base_rules.weekdays,
+            base_rules.forced_close,
+        ),
     )
     candidates = fast.find_candidates(signals, market, base_rules)
     capacity = max(1, int(candidates.entry_bars.size))
@@ -201,6 +248,7 @@ def _recompute_one(line, strategy, sheet, bars, resampled, day_id, minute):
     keys = ((entry << 1) | side_bit).astype(np.int32)
     return line["id"], np.unique(keys)
 
+
 def recompute_lines(
     lines,
     strategy,
@@ -225,8 +273,19 @@ def recompute_lines(
     day_id = ts.astype("datetime64[D]").astype(np.int64)
     minute = ts.astype("datetime64[m]").astype(np.int64) % 1440
 
+    market_cache = _MarketCache()
+
     def compute(line):
-        return _recompute_one(line, strategy, sheet, bars, resampled, day_id, minute)
+        return _recompute_one(
+            line,
+            strategy,
+            sheet,
+            bars,
+            resampled,
+            day_id,
+            minute,
+            market_cache,
+        )
 
     results = {}
     remaining = list(lines)

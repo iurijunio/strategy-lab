@@ -14,6 +14,7 @@ from strategy_lab.storage.queue.run_requested import (
     mark_queued_run_requested,
     unmark_queued_run_requested,
 )
+from strategy_lab.storage.queue.family_joins import ensure_waiting_joins
 from strategy_lab.storage.queue.task_rows import (
     COLUMNS,
     UNSET,
@@ -81,6 +82,7 @@ def update_task(
     candle_signature: str | None | object = UNSET,
     total_rounds: int | None | object = UNSET,
     result_folder: str | None | object = UNSET,
+    family_timeframes: tuple[str, ...] | list[str] | None | object = UNSET,
 ) -> Task | None:
     assignments: list[str] = []
     values: list[Any] = []
@@ -96,18 +98,27 @@ def update_task(
         if original is not UNSET:
             assignments.append(f"{column} = ?")
             values.append(stored)
-    if not assignments:
+    if not assignments and family_timeframes is UNSET:
         return get_task(data_path, task_id)
-    values.append(task_id)
     with open_database(data_path) as connection:
         with write_transaction(connection) as transaction:
-            cursor = transaction.execute(
-                f"UPDATE tasks SET {', '.join(assignments)} WHERE id = ?",
-                values,
-            )
-            if cursor.rowcount == 0:
-                return None
+            if assignments:
+                cursor = transaction.execute(
+                    f"UPDATE tasks SET {', '.join(assignments)} WHERE id = ?",
+                    [*values, task_id],
+                )
+                if cursor.rowcount == 0:
+                    return None
             row = _select_task(transaction, task_id)
+            if row is None:
+                return None
+            if family_timeframes is not UNSET and family_timeframes is not None:
+                ensure_waiting_joins(
+                    transaction,
+                    task_id,
+                    family_timeframes,
+                    now_iso(),
+                )
     return row_to_task(row)
 
 
@@ -239,11 +250,16 @@ def delete_task_unless_running(data_path: Path, task_id: int) -> str | None:
         with write_transaction(connection) as transaction:
             cursor = transaction.execute(
                 "DELETE FROM tasks WHERE id = ? AND state != 'running' "
+                "AND NOT EXISTS (SELECT 1 FROM family_joins "
+                "WHERE task_id = ? AND state = 'running') "
                 "RETURNING id, result_folder",
-                (task_id,),
+                (task_id, task_id),
             )
             row = cursor.fetchone()
             if row is not None:
+                transaction.execute(
+                    "DELETE FROM family_joins WHERE task_id = ?", (task_id,)
+                )
                 if isinstance(row[1], str) and row[1]:
                     transaction.execute(
                         "INSERT OR REPLACE INTO pending_task_folders "
@@ -254,7 +270,16 @@ def delete_task_unless_running(data_path: Path, task_id: int) -> str | None:
             row = transaction.execute(
                 "SELECT state FROM tasks WHERE id = ?", (task_id,)
             ).fetchone()
-            return None if row is None else str(row[0])
+            if row is None:
+                return None
+            join_row = transaction.execute(
+                "SELECT 1 FROM family_joins WHERE task_id = ? "
+                "AND state = 'running' LIMIT 1",
+                (task_id,),
+            ).fetchone()
+            if join_row is not None:
+                return "join_running"
+            return str(row[0])
 
 
 def pending_task_folders(data_path: Path) -> list[tuple[int, str | None]]:

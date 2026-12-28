@@ -28,6 +28,7 @@ from strategy_lab.jobs.worker.answer import (
 from strategy_lab.jobs.worker.candles import CandlePool
 from strategy_lab.jobs.worker.context import WorkerContext
 from strategy_lab.jobs.worker.files import directory_size
+from strategy_lab.jobs.worker.joins import JoinRunner
 from strategy_lab.jobs.worker.memory import memory_error, over_memory_limit
 from strategy_lab.jobs.worker.runner import run_task
 from strategy_lab.jobs.worker.runtime import TaskRuntime
@@ -35,6 +36,10 @@ from strategy_lab.platform import hardware
 from strategy_lab.platform.data_path import prepare_data_path, resolve_data_path
 from strategy_lab.platform.temp_cleanup import remove_stale_duckdb_folders
 from strategy_lab.storage.database import DATABASE_FILENAME
+from strategy_lab.storage.queue.family_joins import (
+    fail_queued_joins,
+    next_queued_join,
+)
 from strategy_lab.storage.queue.run_requested import unmark_queued_run_requested
 from strategy_lab.storage.queue.tasks import (
     change_state,
@@ -50,6 +55,11 @@ def _unmark_on_interrupt(data_path: Path | None) -> None:
     try:
         if (Path(data_path) / DATABASE_FILENAME).is_file():
             unmark_queued_run_requested(data_path)
+            fail_queued_joins(
+                data_path,
+                "worker_interrupted",
+                "The worker was interrupted while family joins were queued.",
+            )
     except SlabError:
         pass
 
@@ -95,7 +105,10 @@ def run_worker(
                     raise
                 break
             first_pass = False
-            if next_queued_task(data_path) is None:
+            if (
+                next_queued_task(data_path) is None
+                and next_queued_join(data_path) is None
+            ):
                 break
         answer = build_answer(data_path, runtimes)
         answer["recovered"] = recovered
@@ -146,6 +159,7 @@ def _run_loop(
         on_change=on_change,
         prepare_lock=threading.Lock(),
     )
+    joins = JoinRunner(context, cores, max_memory)
 
     def redraw() -> None:
         with lock:
@@ -170,13 +184,24 @@ def _run_loop(
     try:
         while True:
             _reap_finished(threads, lock)
+            joins.reap()
             with lock:
                 no_threads = not threads
-            if no_threads and memory_failed:
+            if no_threads and not joins.active() and memory_failed:
                 memory_bytes = hardware.process_memory_bytes()
                 if over_memory_limit(max_memory, memory_bytes):
                     redraw()
                     raise memory_error(max_memory, memory_bytes)
+            if not joins.active():
+                next_join = next_queued_join(data_path)
+                if next_join is not None:
+                    memory_bytes = hardware.process_memory_bytes()
+                    if over_memory_limit(max_memory, memory_bytes):
+                        if joins.fail_over_limit(next_join, int(memory_bytes)):
+                            memory_failed = True
+                            dirty.set()
+                    else:
+                        joins.start(next_join)
             while True:
                 with lock:
                     if len(threads) >= max_jobs:
@@ -211,14 +236,18 @@ def _run_loop(
                 active = [
                     runtimes[task_id] for task_id in threads if task_id in runtimes
                 ]
-            if active and over:
+            if joins.active() and over:
+                if joins.request_memory_failure(int(memory_bytes)):
+                    memory_failed = True
+                    dirty.set()
+            elif active and over:
                 latest = max(active, key=lambda item: item.started_order)
                 if not latest.memory_failure.is_set():
                     latest.update(memory_failure_bytes=int(memory_bytes))
                     latest.memory_failure.set()
                     memory_failed = True
                     dirty.set()
-            elif not active and memory_failed and over:
+            elif not active and not joins.active() and memory_failed and over:
                 redraw()
                 raise memory_error(max_memory, memory_bytes)
             if dirty.is_set():
@@ -226,18 +255,25 @@ def _run_loop(
                 redraw()
             with lock:
                 still_running = bool(threads)
-            if not still_running and next_queued_task(data_path) is None:
+            if (
+                not still_running
+                and next_queued_task(data_path) is None
+                and not joins.active()
+                and next_queued_join(data_path) is None
+            ):
                 break
             time.sleep(POLL_SECONDS)
     except KeyboardInterrupt:
         shutdown.set()
         _join_all(threads, lock)
+        joins.wait()
         dirty.clear()
         redraw()
         raise interrupt_error() from None
     except BaseException:
         shutdown.set()
         _join_all(threads, lock)
+        joins.wait()
         raise
     finally:
         pool.shutdown(wait=True, cancel_futures=True)

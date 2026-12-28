@@ -7,13 +7,18 @@ from strategy_lab.jobs.state.control import settle_running
 from strategy_lab.mining.files.result_folder import resolve_task_folder
 from strategy_lab.mining.files.round_files import remove_round_leftovers
 from strategy_lab.platform.file_lock import LockWait, file_lock
-from strategy_lab.storage.queue.task_refs import list_running_refs
+from strategy_lab.storage.queue.family_joins import fail_running_joins
+from strategy_lab.storage.queue.task_refs import (
+    list_running_join_refs,
+    list_running_refs,
+)
 from strategy_lab.storage.queue.tasks import list_tasks
 
 WORKER_LOCK_NAME = "worker.lock"
 WORKER_RUNNING_HINT = "Wait for the running worker to finish and try again."
 WORKER_CRASH_CODE = "worker_crashed"
 WORKER_CRASH_MESSAGE = "The worker process ended while this task was running."
+JOIN_CRASH_MESSAGE = "The worker process ended while this family join was running."
 WORKER_LOCK_WAIT_SECONDS = 1.0
 COMMAND_LOCK_WAIT_SECONDS = 0.4
 LOCK_POLL_SECONDS = 0.02
@@ -83,7 +88,7 @@ def worker_lock_held(data_path: Path) -> bool:
 
 
 def recover_when_polling(data_path: Path) -> None:
-    if not list_running_refs(data_path):
+    if not list_running_refs(data_path) and not list_running_join_refs(data_path):
         return
     try:
         _recover_with_lock(data_path, None)
@@ -95,6 +100,7 @@ def recover_when_polling(data_path: Path) -> None:
 
 def _recover_running(data_path: Path) -> list[int]:
     moved = []
+    fail_running_joins(data_path, WORKER_CRASH_CODE, JOIN_CRASH_MESSAGE)
     for task_id, state, _ in list_running_refs(data_path):
         if state != "running":
             continue

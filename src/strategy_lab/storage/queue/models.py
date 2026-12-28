@@ -71,6 +71,19 @@ class Attempt:
 
 
 @dataclass(frozen=True)
+class FamilyJoin:
+    task_id: int
+    timeframe: str
+    state: str
+    min_equal_trades: float | None
+    line_count: int | None
+    family_count: int | None
+    updated_at: str | None
+    failure_code: str | None
+    failure_message: str | None
+
+
+@dataclass(frozen=True)
 class CandleFileRef:
     instrument: str
     month: str

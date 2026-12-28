@@ -8,6 +8,7 @@ from strategy_lab.jobs.manage.common import (
     require_data_path,
     require_task,
 )
+from strategy_lab.jobs.manage.families import family_items, task_timeframes
 from strategy_lab.jobs.state.worker_lock import recover_when_polling
 from strategy_lab.storage.queue.models import Round, Task
 from strategy_lab.storage.queue.rounds import list_rounds, list_rounds_by_task
@@ -71,10 +72,7 @@ def _config_value(task: Task, section: str, field: str) -> Any:
 
 
 def _timeframes(task: Task) -> list[str] | None:
-    value = _config_value(task, "instrument", "timeframes")
-    if isinstance(value, list) and all(isinstance(item, str) for item in value):
-        return list(value)
-    return None
+    return task_timeframes(task)
 
 
 def _max_tests(task: Task) -> int | None:
@@ -151,21 +149,8 @@ def _api_task_item(task: Task, rounds: list[Round], now: datetime) -> dict[str, 
     }
 
 
-def _families(task: Task) -> list[dict[str, Any]]:
-    timeframes = _timeframes(task)
-    if not timeframes:
-        return []
-    return [
-        {
-            "timeframe": timeframe,
-            "state": "missing",
-            "count": None,
-            "min_equal_trades": None,
-            "failure_code": None,
-            "failure_message": None,
-        }
-        for timeframe in timeframes
-    ]
+def _families(data_path: Path, task: Task) -> list[dict[str, Any]]:
+    return family_items(data_path, task)
 
 
 def list_jobs(root: Path, *, for_api: bool = False) -> dict[str, Any]:
@@ -196,7 +181,7 @@ def show_job(root: Path, task_id: int, *, for_api: bool = False) -> dict[str, An
             **_api_task_item(task, rounds, now),
             "request": task.request,
             "rounds": [_round_dict(row, task.state) for row in rounds],
-            "families": _families(task),
+            "families": _families(data_path, task),
         }
     return {
         "status": "ok",

@@ -1,10 +1,13 @@
 from collections.abc import Mapping
+import json
+import math
 from pathlib import Path
 from typing import Any
 
 from strategy_lab.storage.database import open_database, write_transaction
 from strategy_lab.storage.queue.attempts import write_attempt
 from strategy_lab.storage.queue.errors import require_task, task_not_found
+from strategy_lab.storage.queue.family_joins import enqueue_timeframe_join
 from strategy_lab.storage.queue.models import Round, now_iso
 from strategy_lab.storage.queue.summary import (
     MISSING,
@@ -111,6 +114,29 @@ def update_round_progress(
             )
 
 
+def _family_limit(configuration_json, supplied) -> float:
+    value = supplied
+    if value is None:
+        value = 0.7
+        if isinstance(configuration_json, str):
+            try:
+                configuration = json.loads(configuration_json)
+            except (ValueError, RecursionError):
+                configuration = None
+            if isinstance(configuration, Mapping):
+                search = configuration.get("search")
+                if isinstance(search, Mapping) and "family_min_equal_trades" in search:
+                    value = search["family_min_equal_trades"]
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        or not 0 < float(value) <= 1
+    ):
+        raise ValueError("Invalid value for 'family_min_equal_trades'")
+    return float(value)
+
+
 def record_round_result(
     data_path: Path,
     task_id: int,
@@ -119,6 +145,8 @@ def record_round_result(
     *,
     attempt_date: str,
     finished_at: str | None = None,
+    join_timeframe: str | None = None,
+    min_equal_trades: float | None = None,
 ) -> Round:
     round_key, values = validate_summary(summary)
     date_value = validate_attempt_date(attempt_date)
@@ -126,7 +154,8 @@ def record_round_result(
     with open_database(data_path) as connection:
         with write_transaction(connection) as transaction:
             task_row = transaction.execute(
-                "SELECT strategy, instrument, type FROM tasks WHERE id = ?",
+                "SELECT strategy, instrument, type, configuration_json "
+                "FROM tasks WHERE id = ?",
                 (task_id,),
             ).fetchone()
             if task_row is None:
@@ -194,6 +223,15 @@ def record_round_result(
                 sharpe_variance=values["sharpe_variance"],
                 sharpe_best=values["sharpe_best"],
             )
+            if join_timeframe is not None:
+                limit = _family_limit(task_row[3], min_equal_trades)
+                enqueue_timeframe_join(
+                    transaction,
+                    task_id,
+                    join_timeframe,
+                    limit,
+                    timestamp,
+                )
             row = _select_round(transaction, task_id, round_number)
     return _row_to_round(row)
 
