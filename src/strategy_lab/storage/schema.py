@@ -120,4 +120,28 @@ MIGRATIONS = {
         """,
     ),
     3: ("ALTER TABLE pending_task_folders ADD COLUMN result_folder TEXT",),
+    4: (
+        "ALTER TABLE tasks ADD COLUMN request_json TEXT",
+        "ALTER TABLE tasks ADD COLUMN click_configuration_json TEXT",
+        "ALTER TABLE tasks ADD COLUMN run_requested INTEGER NOT NULL DEFAULT 0 "
+        "CHECK (run_requested IN (0, 1))",
+    ),
+    5: (
+        """
+        CREATE TABLE family_joins (
+            task_id INTEGER NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+            timeframe TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (
+                state IN ('waiting', 'queued', 'running', 'ready', 'failed')
+            ),
+            min_equal_trades REAL,
+            line_count INTEGER,
+            family_count INTEGER,
+            updated_at TEXT,
+            failure_code TEXT,
+            failure_message TEXT,
+            PRIMARY KEY (task_id, timeframe)
+        )
+        """,
+    ),
 }

@@ -14,7 +14,13 @@ from strategy_lab.cli.text_table import (
 
 
 RESULT_FIELDS = [
+    ("id", "id"),
     ("round", "round"),
+    ("timeframe", "timeframe"),
+    ("direction", "direction"),
+    ("stop_type", "stop_type"),
+    ("target_type", "target_type"),
+    ("exit_mode", "exit_mode"),
     ("median_fr", "median_fr"),
     ("best_fr", "best_fr"),
     ("stop", "stop"),
@@ -123,7 +129,13 @@ def render_results_text(payload: dict[str, Any], width: int) -> str:
         lines.extend(vertical(rows, RESULT_FIELDS, width))
         return join_lines(lines, width)
     headers = [
+        "id",
         "round",
+        "timeframe",
+        "direction",
+        "stop_type",
+        "target_type",
+        "exit_mode",
         "median",
         "best",
         "trades",
@@ -136,6 +148,28 @@ def render_results_text(payload: dict[str, Any], width: int) -> str:
         "reason",
     ]
     tiers = [
+        (
+            160,
+            [
+                "id",
+                "round",
+                "timeframe",
+                "direction",
+                "stop_type",
+                "target_type",
+                "exit_mode",
+                "median",
+                "best",
+                "trades",
+                "net",
+                "dd",
+                "mem",
+                "mark",
+                "scan",
+                "params",
+                "reason",
+            ],
+        ),
         (
             110,
             [
@@ -172,7 +206,13 @@ def render_results_text(payload: dict[str, Any], width: int) -> str:
     table_rows = []
     for item in rows:
         formatted = {
+            "id": item["id"],
             "round": item["round"],
+            "timeframe": item["timeframe"],
+            "direction": item["direction"],
+            "stop_type": item["stop_type"],
+            "target_type": item["target_type"],
+            "exit_mode": item["exit_mode"],
             "median": number(item["median_fr"]),
             "best": number(item["best_fr"]),
             "trades": item["trades"],

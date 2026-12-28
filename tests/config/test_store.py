@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+import strategy_lab.config.files as files
 import strategy_lab.config.store as store
 from strategy_lab.config.load import FieldValue, load_config
 from strategy_lab.config.paths import user_path
@@ -98,7 +99,7 @@ def test_refused_set_leaves_bytes_identical(
     assert config_files(root) == {"device.json"}
 
 
-def test_replace_and_fsync_failures_keep_old_bytes_and_remove_temp(root, monkeypatch):
+def test_replace_failure_keeps_old_bytes_and_removes_temp(root, monkeypatch):
     path = user_path(root, "device")
     path.write_bytes(BASE_USER)
     seen = {}
@@ -107,7 +108,7 @@ def test_replace_and_fsync_failures_keep_old_bytes_and_remove_temp(root, monkeyp
         seen["src"] = Path(src)
         raise OSError("replace failed")
 
-    monkeypatch.setattr(store.os, "replace", fail_replace)
+    monkeypatch.setattr(files.os, "replace", fail_replace)
     error = expect_error(
         set_value,
         root,
@@ -124,10 +125,15 @@ def test_replace_and_fsync_failures_keep_old_bytes_and_remove_temp(root, monkeyp
     assert not seen["src"].name.endswith(".json")
     assert not seen["src"].exists()
 
+
+def test_fsync_failure_keeps_old_bytes_and_removes_temp(root, monkeypatch):
+    path = user_path(root, "device")
+    path.write_bytes(BASE_USER)
+
     def fail_fsync(fd):
         raise OSError("sync failed")
 
-    monkeypatch.setattr(store.os, "fsync", fail_fsync)
+    monkeypatch.setattr(files.os, "fsync", fail_fsync)
     error = expect_error(
         set_value,
         root,
@@ -167,7 +173,7 @@ def test_reset_absent_field_succeeds_without_writing(root, monkeypatch):
     def forbid_replace(src, dst):
         raise AssertionError("write attempted")
 
-    monkeypatch.setattr(store.os, "replace", forbid_replace)
+    monkeypatch.setattr(files.os, "replace", forbid_replace)
     loaded = reset_value(root, "device", "max_memory_mb")
     assert path.read_bytes() == BASE_USER
     assert loaded.fields["max_memory_mb"] == FieldValue(1024, "factory")

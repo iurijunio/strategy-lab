@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -6,9 +8,10 @@ from strategy_lab.jobs.manage.common import (
     require_data_path,
     require_task,
 )
-from strategy_lab.jobs.state.worker_lock import recover_before_command
+from strategy_lab.jobs.manage.families import family_items, task_timeframes
+from strategy_lab.jobs.state.worker_lock import recover_when_polling
 from strategy_lab.storage.queue.models import Round, Task
-from strategy_lab.storage.queue.rounds import list_rounds
+from strategy_lab.storage.queue.rounds import list_rounds, list_rounds_by_task
 from strategy_lab.storage.queue.tasks import list_tasks
 
 
@@ -56,6 +59,55 @@ def _progress(rounds: list[Round], task_state: str) -> dict[str, Any]:
     }
 
 
+def _config_value(task: Task, section: str, field: str) -> Any:
+    for configuration in (task.click_configuration, task.configuration):
+        if not isinstance(configuration, Mapping):
+            continue
+        part = configuration.get(section)
+        if isinstance(part, Mapping) and field in part:
+            value = part[field]
+            if value is not None:
+                return value
+    return None
+
+
+def _timeframes(task: Task) -> list[str] | None:
+    return task_timeframes(task)
+
+
+def _max_tests(task: Task) -> int | None:
+    value = _config_value(task, "search", "max_tests_per_round")
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def _parse_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _elapsed_seconds(rounds: list[Round], now: datetime) -> float:
+    total = 0.0
+    for row in rounds:
+        if row.state == "done":
+            summary = row.summary
+            if summary is not None and summary.get("elapsed_seconds") is not None:
+                total += float(summary["elapsed_seconds"])
+        elif row.state == "running":
+            started = _parse_time(row.started_at)
+            if started is not None and now > started:
+                total += (now - started).total_seconds()
+    return total
+
+
 def _task_item(task: Task, rounds: list[Round]) -> dict[str, Any]:
     return {
         "id": task.id,
@@ -75,23 +127,62 @@ def _task_item(task: Task, rounds: list[Round]) -> dict[str, Any]:
     }
 
 
-def list_jobs(root: Path) -> dict[str, Any]:
+def _api_task_item(task: Task, rounds: list[Round], now: datetime) -> dict[str, Any]:
+    return {
+        "id": task.id,
+        "type": task.type,
+        "strategy": task.strategy,
+        "instrument": task.instrument,
+        "timeframes": _timeframes(task),
+        "state": task.state,
+        "pending_request": task.pending_request,
+        "run_requested": task.run_requested,
+        "created_at": task.created_at,
+        "started_at": task.started_at,
+        "finished_at": task.finished_at,
+        "failure_code": task.failure_code,
+        "failure_message": task.failure_message,
+        "total_rounds": task.total_rounds,
+        **_progress(rounds, task.state),
+        "max_tests_per_round": _max_tests(task),
+        "elapsed_seconds": _elapsed_seconds(rounds, now),
+    }
+
+
+def _families(data_path: Path, task: Task) -> list[dict[str, Any]]:
+    return family_items(data_path, task)
+
+
+def list_jobs(root: Path, *, for_api: bool = False) -> dict[str, Any]:
     data_path = existing_data_path(root)
     if data_path is None:
         return {"tasks": []}
-    recover_before_command(data_path)
-    tasks = []
-    for task in list_tasks(data_path):
-        rounds = list_rounds(data_path, task.id)
-        tasks.append(_task_item(task, rounds))
-    return {"tasks": tasks}
+    recover_when_polling(data_path)
+    tasks = list_tasks(data_path)
+    now = datetime.now(timezone.utc)
+    grouped = list_rounds_by_task(data_path) if tasks else {}
+    if for_api:
+        return {
+            "tasks": [
+                _api_task_item(task, grouped.get(task.id, []), now) for task in tasks
+            ]
+        }
+    return {"tasks": [_task_item(task, grouped.get(task.id, [])) for task in tasks]}
 
 
-def show_job(root: Path, task_id: int) -> dict[str, Any]:
+def show_job(root: Path, task_id: int, *, for_api: bool = False) -> dict[str, Any]:
     data_path = require_data_path(root, task_id)
-    recover_before_command(data_path)
+    recover_when_polling(data_path)
     task = require_task(data_path, task_id)
     rounds = list_rounds(data_path, task_id)
+    if for_api:
+        now = datetime.now(timezone.utc)
+        return {
+            **_api_task_item(task, rounds, now),
+            "request": task.request,
+            "rounds": [_round_dict(row, task.state) for row in rounds],
+            "families": _families(data_path, task),
+        }
     return {
         "status": "ok",
         **_task_item(task, rounds),

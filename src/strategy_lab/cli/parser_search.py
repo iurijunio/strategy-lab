@@ -23,6 +23,14 @@ def add_search_commands(search, handlers: dict[str, Callable]) -> None:
     start.add_argument("strategy", help="Strategy name.")
     start.add_argument("instrument", help="Instrument name.")
     start.set_defaults(handler=handler)
+    line = actions.add_parser(
+        "line",
+        help="Recompute one line and show its trades and equity.",
+        description="Recompute one result line in another process and show its trades and equity.",
+    )
+    line.add_argument("task", type=int, help="Task id.")
+    line.add_argument("line_id", help="Line id, such as 10-532.")
+    line.set_defaults(handler=handler)
     results = actions.add_parser(
         "results",
         help="Show the final list in pages.",

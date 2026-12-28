@@ -36,7 +36,7 @@ def load_factory_model(root: Path, name: str) -> BaseModel:
 
 
 def load_config(root: Path, name: str) -> LoadedConfig:
-    model_cls = model_for(name)
+    model_for(name)
     user_label = f"configs/{name}.json"
     if is_instrument_config(name) and not factory_path(root, name).is_file():
         user_data = read_config_file(
@@ -44,19 +44,31 @@ def load_config(root: Path, name: str) -> LoadedConfig:
         )
         if user_data is None:
             raise instrument_not_found(name)
-        model = validate_config(name, user_data, file=user_label)
-        origins = {field: "user" for field in model_cls.model_fields}
+        return loaded_from_data(root, name, user_data, file=user_label)
+    user_data = (
+        read_config_file(user_path(root, name), file=user_label, missing_ok=True) or {}
+    )
+    return loaded_from_data(root, name, user_data, file=user_label)
+
+
+def loaded_from_data(
+    root: Path,
+    name: str,
+    user_data: Mapping[str, Any],
+    *,
+    file: str,
+) -> LoadedConfig:
+    user_only = is_instrument_config(name) and not factory_path(root, name).is_file()
+    if user_only:
+        model = validate_config(name, dict(user_data), file=file)
     else:
         factory_model = load_factory_model(root, name)
-        user_data = (
-            read_config_file(user_path(root, name), file=user_label, missing_ok=True)
-            or {}
-        )
-        model = validate_user_data(name, factory_model, user_data, file=user_label)
-        origins = {
-            field: "user" if field in user_data else "factory"
-            for field in model_cls.model_fields
-        }
+        model = validate_user_data(name, factory_model, user_data, file=file)
+    model_cls = type(model)
+    origins = {
+        field: "user" if user_only or field in user_data else "factory"
+        for field in model_cls.model_fields
+    }
     fields = MappingProxyType(
         {
             field: FieldValue(getattr(model, field), origins[field])

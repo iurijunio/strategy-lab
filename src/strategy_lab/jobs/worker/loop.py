@@ -7,6 +7,7 @@ from typing import Any, TextIO
 
 from strategy_lab.config.device_create import ensure_device_config
 from strategy_lab.config.load import load_config
+from strategy_lab.errors import SlabError
 from strategy_lab.jobs.prepare.signature import code_signature
 from strategy_lab.jobs.screen.render import render_screen
 from strategy_lab.jobs.screen.terminal import TerminalScreen
@@ -19,22 +20,48 @@ from strategy_lab.jobs.state.worker_lock import (
     remove_interrupted_round_leftovers,
     worker_session,
 )
+from strategy_lab.jobs.worker.answer import (
+    build_answer,
+    merge_runtimes,
+    recovered_entries,
+)
 from strategy_lab.jobs.worker.candles import CandlePool
 from strategy_lab.jobs.worker.context import WorkerContext
 from strategy_lab.jobs.worker.files import directory_size
+from strategy_lab.jobs.worker.joins import JoinRunner
 from strategy_lab.jobs.worker.memory import memory_error, over_memory_limit
 from strategy_lab.jobs.worker.runner import run_task
 from strategy_lab.jobs.worker.runtime import TaskRuntime
 from strategy_lab.platform import hardware
 from strategy_lab.platform.data_path import prepare_data_path, resolve_data_path
 from strategy_lab.platform.temp_cleanup import remove_stale_duckdb_folders
+from strategy_lab.storage.database import DATABASE_FILENAME
+from strategy_lab.storage.queue.family_joins import (
+    fail_queued_joins,
+    next_queued_join,
+)
+from strategy_lab.storage.queue.run_requested import unmark_queued_run_requested
 from strategy_lab.storage.queue.tasks import (
     change_state,
-    get_task,
     next_queued_task,
 )
 
 POLL_SECONDS = 0.05
+
+
+def _unmark_on_interrupt(data_path: Path | None) -> None:
+    if data_path is None:
+        return
+    try:
+        if (Path(data_path) / DATABASE_FILENAME).is_file():
+            unmark_queued_run_requested(data_path)
+            fail_queued_joins(
+                data_path,
+                "worker_interrupted",
+                "The worker was interrupted while family joins were queued.",
+            )
+    except SlabError:
+        pass
 
 
 def run_worker(
@@ -44,6 +71,7 @@ def run_worker(
     width: int | None = None,
     signature: str | None = None,
 ) -> dict[str, Any]:
+    data_path: Path | None = None
     try:
         root = Path(root)
         ensure_device_config(root)
@@ -52,39 +80,46 @@ def run_worker(
             resolve_data_path(root.absolute(), device.data_path)
         )
         current_signature = code_signature() if signature is None else signature
-        with worker_session(data_path) as recovered_ids:
-            recovered = _recovered_entries(data_path, recovered_ids)
-            remove_stale_duckdb_folders()
-            remove_interrupted_round_leftovers(data_path)
-            remove_pending_task_folders(data_path)
-            answer = _run_loop(
-                root,
-                data_path,
-                device,
-                current_signature,
-                stream,
-                width,
-            )
-            answer["recovered"] = recovered
-            return answer
+        runtimes: dict[int, TaskRuntime] = {}
+        recovered: list[dict[str, Any]] = []
+        first_pass = True
+        while True:
+            try:
+                with worker_session(data_path) as recovered_ids:
+                    recovered.extend(recovered_entries(data_path, recovered_ids))
+                    if first_pass:
+                        remove_stale_duckdb_folders()
+                        remove_interrupted_round_leftovers(data_path)
+                        remove_pending_task_folders(data_path)
+                    pass_runtimes = _run_loop(
+                        root,
+                        data_path,
+                        device,
+                        current_signature,
+                        stream,
+                        width,
+                    )
+                    merge_runtimes(runtimes, pass_runtimes)
+            except SlabError as exc:
+                if exc.code != "worker_running" or first_pass:
+                    raise
+                break
+            first_pass = False
+            if (
+                next_queued_task(data_path) is None
+                and next_queued_join(data_path) is None
+            ):
+                break
+        answer = build_answer(data_path, runtimes)
+        answer["recovered"] = recovered
+        return answer
     except KeyboardInterrupt:
+        _unmark_on_interrupt(data_path)
         raise interrupt_error() from None
-
-
-def _recovered_entries(data_path: Path, task_ids: list[int]) -> list[dict[str, Any]]:
-    entries = []
-    for task_id in task_ids:
-        task = get_task(data_path, task_id)
-        if task is None:
-            continue
-        entries.append(
-            {
-                "id": task.id,
-                "state": task.state,
-                "failure_code": task.failure_code,
-            }
-        )
-    return entries
+    except SlabError as exc:
+        if exc.code == "worker_interrupted":
+            _unmark_on_interrupt(data_path)
+        raise
 
 
 def _run_loop(
@@ -94,7 +129,7 @@ def _run_loop(
     signature: str,
     stream: TextIO | None,
     width: int | None,
-) -> dict[str, Any]:
+) -> dict[int, TaskRuntime]:
     terminal = TerminalScreen(sys.stderr if stream is None else stream)
     columns = int(width) if width is not None else terminal.width
     cores = max(1, int(device.cores))
@@ -124,6 +159,7 @@ def _run_loop(
         on_change=on_change,
         prepare_lock=threading.Lock(),
     )
+    joins = JoinRunner(context, cores, max_memory)
 
     def redraw() -> None:
         with lock:
@@ -148,13 +184,24 @@ def _run_loop(
     try:
         while True:
             _reap_finished(threads, lock)
+            joins.reap()
             with lock:
                 no_threads = not threads
-            if no_threads and memory_failed:
+            if no_threads and not joins.active() and memory_failed:
                 memory_bytes = hardware.process_memory_bytes()
                 if over_memory_limit(max_memory, memory_bytes):
                     redraw()
                     raise memory_error(max_memory, memory_bytes)
+            if not joins.active():
+                next_join = next_queued_join(data_path)
+                if next_join is not None:
+                    memory_bytes = hardware.process_memory_bytes()
+                    if over_memory_limit(max_memory, memory_bytes):
+                        if joins.fail_over_limit(next_join, int(memory_bytes)):
+                            memory_failed = True
+                            dirty.set()
+                    else:
+                        joins.start(next_join)
             while True:
                 with lock:
                     if len(threads) >= max_jobs:
@@ -189,14 +236,18 @@ def _run_loop(
                 active = [
                     runtimes[task_id] for task_id in threads if task_id in runtimes
                 ]
-            if active and over:
+            if joins.active() and over:
+                if joins.request_memory_failure(int(memory_bytes)):
+                    memory_failed = True
+                    dirty.set()
+            elif active and over:
                 latest = max(active, key=lambda item: item.started_order)
                 if not latest.memory_failure.is_set():
                     latest.update(memory_failure_bytes=int(memory_bytes))
                     latest.memory_failure.set()
                     memory_failed = True
                     dirty.set()
-            elif not active and memory_failed and over:
+            elif not active and not joins.active() and memory_failed and over:
                 redraw()
                 raise memory_error(max_memory, memory_bytes)
             if dirty.is_set():
@@ -204,24 +255,31 @@ def _run_loop(
                 redraw()
             with lock:
                 still_running = bool(threads)
-            if not still_running and next_queued_task(data_path) is None:
+            if (
+                not still_running
+                and next_queued_task(data_path) is None
+                and not joins.active()
+                and next_queued_join(data_path) is None
+            ):
                 break
             time.sleep(POLL_SECONDS)
     except KeyboardInterrupt:
         shutdown.set()
         _join_all(threads, lock)
+        joins.wait()
         dirty.clear()
         redraw()
         raise interrupt_error() from None
     except BaseException:
         shutdown.set()
         _join_all(threads, lock)
+        joins.wait()
         raise
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
         if dirty.is_set() or not shutdown.is_set():
             redraw()
-    return _answer(data_path, runtimes)
+    return runtimes
 
 
 def _task_entry(context: WorkerContext, runtime: TaskRuntime, task_id: int) -> None:
@@ -255,31 +313,3 @@ def _join_all(threads, lock) -> None:
     with lock:
         for thread in threads.values():
             thread.join()
-
-
-def _answer(data_path: Path, runtimes: dict[int, TaskRuntime]) -> dict[str, Any]:
-    tasks = []
-    warnings = []
-    for task_id in sorted(runtimes):
-        task = get_task(data_path, task_id)
-        if task is None:
-            tasks.append(
-                {
-                    "id": task_id,
-                    "state": "deleted",
-                    "failure_code": None,
-                    "failure_message": None,
-                }
-            )
-        else:
-            tasks.append(
-                {
-                    "id": task.id,
-                    "state": task.state,
-                    "failure_code": task.failure_code,
-                    "failure_message": task.failure_message,
-                }
-            )
-        for code, message in runtimes[task_id].warning_entries():
-            warnings.append({"task_id": task_id, "code": code, "message": message})
-    return {"status": "ok", "tasks": tasks, "warnings": warnings}

@@ -91,6 +91,42 @@ def test_results_and_export_json_errors_and_text(run, tmp_path, monkeypatch):
     assert payload["task_id"] == task.id
     assert payload["rounds_finished"] == 2
     assert payload["lines"]
+    line = payload["lines"][0]
+    assert set(line) >= {
+        "id",
+        "timeframe",
+        "direction",
+        "stop_type",
+        "target_type",
+        "exit_mode",
+    }
+    assert line["id"] == f"{line['round']}-{line['id'].split('-')[1]}"
+    assert line["round_key"].split(":") == [
+        line["timeframe"],
+        line["direction"],
+        line["stop_type"],
+        line["target_type"],
+        line["exit_mode"],
+    ]
+    code, out, err = run(
+        [
+            "search",
+            "results",
+            str(task.id),
+            "--page",
+            "9223372036854775807",
+            "--page-size",
+            "200",
+        ],
+        project.root,
+    )
+    assert (code, err) == (0, "")
+    huge = json.loads(out)
+    assert huge["page"] == 9223372036854775807
+    assert huge["page_size"] == 200
+    assert huge["total_lines"] == payload["total_lines"]
+    assert huge["total_pages"] == 1
+    assert huge["lines"] == []
     target = tmp_path / "answer.csv"
     code, out, err = run(
         [
@@ -123,6 +159,12 @@ def test_results_and_export_json_errors_and_text(run, tmp_path, monkeypatch):
     lines = out.splitlines()
     assert all(len(line) <= 34 for line in lines)
     assert "round" in out.lower()
+    monkeypatch.setenv("COLUMNS", "180")
+    code, out, err = run(["search", "results", str(task.id), "--text"], project.root)
+    assert (code, err) == (0, "")
+    assert "timeframe" in out.lower()
+    assert "exit_mode" in out.lower()
+    assert all(len(line) <= 180 for line in out.splitlines())
     code, out, err = run(["search", "results", "999", "--text"], project.root)
     assert (code, out) == (1, "")
     assert json.loads(err)["code"] == "task_not_found"
@@ -234,6 +276,50 @@ def test_jobs_text_tables_with_long_names_in_narrow_terminal(
     code, out, err = run(["jobs", "show", str(task.id), "--text"], project.root)
     assert (code, err) == (0, "")
     assert "done" in out.lower()
+
+
+def test_cli_search_start_stores_request_click_config_and_no_run_request(run, tmp_path):
+    project = make_project(tmp_path, candles=False, marker=False)
+    code, out, err = run(["search", "start", STRATEGY_NAME, INSTRUMENT], project.root)
+    assert (code, err) == (0, "")
+    payload = json.loads(out)
+    assert set(payload) == {
+        "status",
+        "id",
+        "strategy",
+        "instrument",
+        "state",
+        "total_rounds",
+        "warnings",
+        "run",
+        "message",
+    }
+    task = get_task(project.data_path, payload["id"])
+    assert task.request == {
+        "strategy": STRATEGY_NAME,
+        "instrument": INSTRUMENT,
+        "changes": {},
+    }
+    assert task.click_configuration is not None
+    assert task.click_configuration["search"]["directions"] == ["long"]
+    assert task.run_requested is False
+
+
+def test_cli_resume_clears_run_requested_on_task_that_had_it_true(run, tmp_path):
+    project = make_project(tmp_path, candles=False, marker=False)
+    task = create_task(
+        project.data_path,
+        "search",
+        STRATEGY_NAME,
+        INSTRUMENT,
+        run_requested=True,
+    )
+    assert change_state(project.data_path, task.id, "queued", "paused")
+    assert get_task(project.data_path, task.id).run_requested is True
+    code, out, err = run(["jobs", "resume", str(task.id)], project.root)
+    assert (code, err) == (0, "")
+    assert json.loads(out)["state"] == "queued"
+    assert get_task(project.data_path, task.id).run_requested is False
 
 
 def test_search_results_text_with_long_names_narrow(run, tmp_path, monkeypatch):

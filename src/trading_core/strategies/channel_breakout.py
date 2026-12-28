@@ -1,8 +1,9 @@
+from functools import cache
+
 import numpy as np
-from numba import njit
 
 from trading_core.contracts.params import ParamSpec
-from trading_core.contracts.strategy import Strategy
+from trading_core.contracts.strategy import StrategyDeclaration
 
 PARAMS = (
     ParamSpec(
@@ -45,8 +46,15 @@ def warmup(values):
     return int(values["channel_period"])
 
 
-@njit(nogil=True)
-def signal(
+declaration = StrategyDeclaration(
+    name="channel_breakout",
+    label="Rompimento de canal",
+    params=PARAMS,
+    warmup=warmup,
+)
+
+
+def _signal(
     open_,
     high,
     low,
@@ -117,10 +125,16 @@ def signal(
     return long_, short
 
 
-strategy = Strategy(
-    name="channel_breakout",
-    label="Rompimento de canal",
-    params=PARAMS,
-    warmup=warmup,
-    signal=signal,
-)
+@cache
+def build_strategy():
+    from numba import njit
+
+    return declaration.with_signal(njit(nogil=True)(_signal))
+
+
+def __getattr__(name):
+    if name == "signal":
+        return build_strategy().signal
+    if name == "strategy":
+        return build_strategy()
+    raise AttributeError(name)

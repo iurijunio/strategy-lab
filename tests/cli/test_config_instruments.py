@@ -82,6 +82,12 @@ def test_list_includes_import_and_instruments_sorted(tmp_path, run):
     assert json.loads(out) == {
         "configs": [
             {
+                "name": "api",
+                "factory_file": "configs/defaults/api.json",
+                "user_file": "configs/api.json",
+                "user_file_exists": False,
+            },
+            {
                 "name": "device",
                 "factory_file": "configs/defaults/device.json",
                 "user_file": "configs/device.json",
@@ -191,7 +197,7 @@ def test_cli_instrument_commands(tmp_path, run):
     assert payload["code"] == "config_invalid_value"
     assert payload["file"] == USER_ALPHA
     assert payload["field"] == "holdout_months"
-    assert not (root / "configs" / "instruments").exists()
+    assert not (root / USER_ALPHA).exists()
     code, out, err = run(["config", "set", ALPHA, "holdout_months", "8"], root)
     assert code == 0 and err == ""
     path = root / USER_ALPHA

@@ -8,6 +8,7 @@ from strategy_lab.errors import SlabError
 from strategy_lab.importing.importer import SETTINGS_HINT
 from strategy_lab.jobs.prepare.configuration import (
     JobPlan,
+    configuration_models,
     configuration_snapshot,
     job_plan,
 )
@@ -87,8 +88,16 @@ def prepare_task(
     if wait is None:
         wait = LockWait(checkpoint=check)
     check()
-    instrument_loaded = load_config(root, f"instruments/{task.instrument}")
-    sheet = instrument_loaded.model
+    clicked = (
+        None
+        if task.click_configuration is None
+        else configuration_models(task.click_configuration)
+    )
+    if clicked is None:
+        instrument_loaded = load_config(root, f"instruments/{task.instrument}")
+        sheet = instrument_loaded.model
+    else:
+        sheet = clicked.sheet
     warning = import_if_due(
         data_path,
         root,
@@ -113,11 +122,17 @@ def prepare_task(
         ) from None
     pin_task_candles(data_path, task.id, sheet.holdout_months, lock_wait=wait)
     _check_pinned_settings(list_task_candle_files(data_path, task.id), sheet)
-    strategy_loaded = load_config(root, f"strategies/{task.strategy}")
-    search_loaded = load_config(root, "search")
+    if clicked is None:
+        strategy_loaded = load_config(root, f"strategies/{task.strategy}")
+        search_loaded = load_config(root, "search")
+        strategy_model = strategy_loaded.model
+        search_model = search_loaded.model
+    else:
+        strategy_model = clicked.strategy_config
+        search_model = clicked.search
     snapshot = configuration_snapshot(
-        strategy_loaded.model,
-        search_loaded.model,
+        strategy_model,
+        search_model,
         sheet,
     )
     job = job_plan(snapshot, task.strategy, task.instrument)
@@ -131,6 +146,9 @@ def prepare_task(
         code_signature=current_signature,
         total_rounds=len(job.plan.rounds),
         result_folder=result_folder,
+        family_timeframes=tuple(
+            dict.fromkeys(item.timeframe for item in job.plan.rounds)
+        ),
     )
     if updated is None:
         raise task_not_found(task.id)

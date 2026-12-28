@@ -8,6 +8,7 @@ from results_support import (
     CSV_COLUMNS,
     TWO_ROUNDS,
     Quiet,
+    csv_view,
     expected_lines,
     minute_text,
     parse_csv,
@@ -54,7 +55,7 @@ def test_results_match_stored_round_files_and_pages_join_to_export(tmp_path):
     exported = export_search_results(project.root, task.id, target)
     assert exported["lines"] == len(expected)
     assert exported["task_id"] == task.id
-    assert parse_csv(target) == expected
+    assert parse_csv(target) == [csv_view(item) for item in expected]
     assert "0." in target.read_text(encoding="utf-8") or not any(
         0 < abs(item["net"]) < 1 for item in expected
     )
@@ -91,10 +92,12 @@ def test_results_filters_round_and_sweep_match_export(tmp_path):
     assert sweep["sweep_only"] is True
     target = tmp_path / "sweep.csv"
     export_search_results(project.root, task.id, target, sweep_only=True)
-    assert parse_csv(target) == expected_sweep
+    assert parse_csv(target) == [csv_view(item) for item in expected_sweep]
     target2 = tmp_path / "round2.csv"
     export_search_results(project.root, task.id, target2, round_number=2)
-    assert parse_csv(target2) == [item for item in expected if item["round"] == 2]
+    assert parse_csv(target2) == [
+        csv_view(item) for item in expected if item["round"] == 2
+    ]
     assert len(expected_sweep) < len(expected)
 
 
@@ -141,6 +144,9 @@ def test_results_available_after_first_round_while_second_runs(tmp_path, monkeyp
         release.set()
         thread.join(timeout=60)
     assert answers and answers[0]["tasks"][0]["state"] == "done"
+    final = search_results(project.root, task.id, page_size=100)
+    assert final["rounds_finished"] == 2
+    assert {item["round"] for item in final["lines"]} == {1, 2}
 
 
 def test_round_filter_must_be_finished(tmp_path):

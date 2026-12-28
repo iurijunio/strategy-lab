@@ -1,4 +1,5 @@
 import json
+from dataclasses import fields, replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,7 +10,7 @@ from strategy_lab.config.load import load_config
 from strategy_lab.config.paths import factory_path
 from strategy_lab.errors import SlabError
 from trading_core.contracts.params import ParamSpec
-from trading_core.contracts.strategy import Strategy
+from trading_core.contracts.strategy import Strategy, StrategyDeclaration
 
 
 def write_json(path: Path, value) -> None:
@@ -44,6 +45,102 @@ def test_strategy_lookup_refuses_unknown(name):
     assert error.message and error.hint
 
 
+@pytest.mark.parametrize("name", ["missing", "", "Bad", "a-b", "a b", "../x"])
+def test_declaration_lookup_refuses_unknown(name):
+    with pytest.raises(SlabError) as info:
+        strategy_registry.get_declaration(name)
+    error = info.value
+    assert (error.code, error.file, error.field) == ("strategy_not_found", None, None)
+    assert error.message and error.hint
+
+
+def changed_strategy(declaration, field):
+    data = {
+        item.name: getattr(declaration, item.name)
+        for item in fields(StrategyDeclaration)
+    }
+    if field == "name":
+        data["name"] = "other_strategy"
+    elif field == "label":
+        data["label"] = "Other"
+    elif field == "params":
+        data["params"] = (replace(declaration.params[0], label="Other"),)
+    elif field == "warmup":
+        data["warmup"] = lambda values: 1
+    else:
+        data["own_exit"] = not declaration.own_exit
+    data["signal"] = lambda *args: None
+    return Strategy(**data)
+
+
+@pytest.mark.parametrize("field", ["name", "label", "params", "warmup", "own_exit"])
+def test_full_strategy_must_match_declaration(monkeypatch, field):
+    declaration = strategy_registry.get_declaration("channel_breakout")
+    other = changed_strategy(declaration, field)
+
+    class Info:
+        name = "channel_breakout"
+
+    monkeypatch.setattr(
+        strategy_registry.pkgutil,
+        "iter_modules",
+        lambda path: [Info()],
+    )
+    monkeypatch.setattr(
+        strategy_registry.importlib,
+        "import_module",
+        lambda name: SimpleNamespace(
+            declaration=declaration, build_strategy=lambda: other
+        ),
+    )
+    with pytest.raises(SlabError) as info:
+        strategy_registry.get_strategy("channel_breakout")
+    assert info.value.code == "strategy_invalid"
+    assert info.value.message and info.value.hint
+
+
+@pytest.mark.parametrize("builder", [None, 42])
+def test_strategy_without_callable_build_strategy_is_invalid(monkeypatch, builder):
+    declaration = strategy_registry.get_declaration("channel_breakout")
+    module = SimpleNamespace(declaration=declaration)
+    if builder is not None:
+        module.build_strategy = builder
+
+    class Info:
+        name = "channel_breakout"
+
+    monkeypatch.setattr(
+        strategy_registry.pkgutil,
+        "iter_modules",
+        lambda path: [Info()],
+    )
+    monkeypatch.setattr(
+        strategy_registry.importlib,
+        "import_module",
+        lambda name: module,
+    )
+    with pytest.raises(SlabError) as info:
+        strategy_registry.get_strategy("channel_breakout")
+    error = info.value
+    assert error.code == "strategy_invalid"
+    assert "channel_breakout" in error.message
+    assert "build_strategy" in error.message
+    assert error.hint and "build_strategy" in error.hint
+
+
+def test_declaration_matches_full_strategy():
+    declaration = strategy_registry.get_declaration("channel_breakout")
+    strategy = strategy_registry.get_strategy("channel_breakout")
+    assert isinstance(declaration, StrategyDeclaration)
+    assert isinstance(strategy, Strategy)
+    assert declaration is not strategy
+    for field in ("name", "label", "params", "warmup", "own_exit"):
+        assert getattr(strategy, field) == getattr(declaration, field)
+    assert [item.name for item in strategy_registry.list_declarations()] == [
+        "channel_breakout"
+    ]
+
+
 def install_strategy(monkeypatch, strategy):
     class Info:
         name = strategy.name
@@ -56,7 +153,9 @@ def install_strategy(monkeypatch, strategy):
     monkeypatch.setattr(
         strategy_registry.importlib,
         "import_module",
-        lambda name: SimpleNamespace(strategy=strategy),
+        lambda name: SimpleNamespace(
+            declaration=strategy, build_strategy=lambda: strategy
+        ),
     )
 
 
@@ -125,6 +224,7 @@ def fake_strategies(monkeypatch):
         raise strategy_registry.strategy_not_found(name)
 
     monkeypatch.setattr(strategy_registry, "get_strategy", get)
+    monkeypatch.setattr(strategy_registry, "get_declaration", get)
     return table
 
 

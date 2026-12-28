@@ -65,6 +65,23 @@ def write_import_day(data_path: Path, instrument_name: str, day: date) -> None:
                 pass
 
 
+def remove_import_day(data_path: Path, instrument_name: str) -> None:
+    path = marker_path(data_path, instrument_name)
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        reason = exc.strerror or str(exc)
+        raise SlabError(
+            "internal_error",
+            f"Could not remove the import day for '{instrument_name}': {reason}.",
+            "Check that the data folder is writable and try again.",
+        ) from None
+    try:
+        path.parent.rmdir()
+    except OSError:
+        pass
+
+
 def local_import_day(instrument: Instrument, now: datetime | None = None) -> date:
     moment = datetime.now(timezone.utc) if now is None else now
     return local_day(moment, instrument)

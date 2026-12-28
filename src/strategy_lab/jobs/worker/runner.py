@@ -191,6 +191,9 @@ def _run_rounds(
             f"Task {task.id} has an invalid result folder.",
             "Start a new task with a fresh configuration.",
         )
+    last_timeframe_round = {}
+    for number, round_item in enumerate(rounds, start=1):
+        last_timeframe_round[round_item.timeframe] = number
     for number, round_item in enumerate(rounds, start=1):
         row = existing.get(number)
         if row is not None and row.state == "done":
@@ -266,6 +269,11 @@ def _run_rounds(
             number,
             summary.to_dict(),
             attempt_date=attempt_date,
+            join_timeframe=(
+                round_item.timeframe
+                if last_timeframe_round.get(round_item.timeframe) == number
+                else None
+            ),
         )
         line = RoundLine(
             number,

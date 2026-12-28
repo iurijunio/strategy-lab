@@ -31,6 +31,7 @@ FACTORY = {
     "near_copy_max_steps": 2,
     "good_marker_min_members": 3,
     "seed_min_fr": 5.0,
+    "family_min_equal_trades": 0.7,
 }
 
 
@@ -82,8 +83,10 @@ def test_real_factory_search_matches_spec(factory_root):
         "near_copy_max_steps",
         "good_marker_min_members",
         "seed_min_fr",
+        "family_min_equal_trades",
     ):
         assert getattr(model, field) == FACTORY[field]
+    assert model.family_min_equal_trades == 0.7
     assert (
         model.stop_percent.from_,
         model.stop_percent.to,
@@ -239,6 +242,11 @@ def test_known_list_values_only(tmp_path, field, values):
         ("seed_min_fr", -1),
         ("seed_min_fr", "5"),
         ("seed_min_fr", True),
+        ("family_min_equal_trades", 0),
+        ("family_min_equal_trades", -0.1),
+        ("family_min_equal_trades", 1.1),
+        ("family_min_equal_trades", "0.7"),
+        ("family_min_equal_trades", True),
     ],
 )
 def test_search_scalar_limits_refused(tmp_path, field, value):
@@ -300,11 +308,35 @@ def test_search_valid_boundaries(tmp_path):
         "max_tests_without_new": 0,
         "max_split_parameters": 0,
         "near_copy_max_steps": 0,
+        "family_min_equal_trades": 1,
     }
     loaded = load_config(make_root(tmp_path, user=user), NAME)
     assert loaded.model.max_tests_without_new == 0
     assert loaded.model.max_split_parameters == 0
     assert loaded.model.near_copy_max_steps == 0
+    assert loaded.model.family_min_equal_trades == 1
+    loaded = load_config(
+        make_root(tmp_path / "small", user={"family_min_equal_trades": 0.0001}), NAME
+    )
+    assert loaded.model.family_min_equal_trades == 0.0001
+
+
+def test_pinned_search_without_family_limit_uses_factory(tmp_path):
+    from strategy_lab.config.models import SearchConfig
+
+    old = {
+        key: value for key, value in FACTORY.items() if key != "family_min_equal_trades"
+    }
+    model = SearchConfig.model_validate(old)
+    assert model.family_min_equal_trades == 0.7
+    root = make_root(
+        tmp_path,
+        factory=old,
+        user={},
+    )
+    loaded = load_config(root, NAME)
+    assert loaded.model.family_min_equal_trades == 0.7
+    assert loaded.fields["family_min_equal_trades"].origin == "factory"
 
 
 def test_search_unknown_and_missing_fields(tmp_path):

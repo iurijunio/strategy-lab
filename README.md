@@ -4,7 +4,7 @@ Platform to mine and validate day trade strategies. It is a backend with a comma
 
 ## Status
 
-Working today: configuration files, the device check, candle import (`slab candles`), the market engine library in `src/trading_core/`, and the automatic search. `slab search start` queues a search, `slab worker` runs queued tasks, and `slab search results` and `slab search export` show or export the final list. There is no sweep or API yet.
+Working today: configuration files, the device check, candle import (`slab candles`), the market engine library in `src/trading_core/`, and the automatic search. `slab search start` queues a search, `slab worker` runs queued tasks, and `slab search results` and `slab search export` show or export the final list. There is no sweep yet; the API serves health, device, configuration, strategies, search plan, search creation, the worker state and the queue routes, and its watcher opens the worker for requests marked to run.
 
 ## Install
 
@@ -43,4 +43,8 @@ Agents: read the page that matches the task before acting.
 |---|---|
 | Run a command, read an answer or handle an error | [guide/commands.md](guide/commands.md) |
 | Change a limit or any other value | [guide/configuration.md](guide/configuration.md) |
+| Call the HTTP API or build the frontend | [guide/api.md](guide/api.md) |
+| Read result lines, one line or attempts through the API | [guide/api-results.md](guide/api-results.md) |
+| List, create, change and delete instruments through the API | [guide/api-data.md](guide/api-data.md) |
+| List, import, verify and delete candles through the API | [guide/api-candles.md](guide/api-candles.md) |
 | Find where something lives or change code | [guide/architecture.md](guide/architecture.md) |

@@ -4,16 +4,24 @@ from typing import Any
 from strategy_lab.errors import SlabError
 
 
-class _DuplicateField(Exception):
+class DuplicateField(Exception):
     def __init__(self, field: str) -> None:
         super().__init__(field)
         self.field = field
 
 
-class _InvalidConstant(Exception):
+class InvalidConstant(Exception):
     def __init__(self, token: str) -> None:
         super().__init__(token)
         self.token = token
+
+
+def strict_json_loads(text: str) -> Any:
+    return json.loads(
+        text,
+        object_pairs_hook=_object_from_pairs,
+        parse_constant=_reject_constant,
+    )
 
 
 def read_config_file(
@@ -64,12 +72,8 @@ def parse_config_text(text: str, *, file: str) -> dict[str, Any]:
             line=1,
         )
     try:
-        data = json.loads(
-            text,
-            object_pairs_hook=_object_from_pairs,
-            parse_constant=_reject_constant,
-        )
-    except _DuplicateField as duplicate:
+        data = strict_json_loads(text)
+    except DuplicateField as duplicate:
         raise SlabError(
             "config_duplicate_field",
             f"Field '{duplicate.field}' appears more than once in '{file}'.",
@@ -77,7 +81,7 @@ def parse_config_text(text: str, *, file: str) -> dict[str, Any]:
             file=file,
             field=duplicate.field,
         ) from None
-    except _InvalidConstant as invalid:
+    except InvalidConstant as invalid:
         raise SlabError(
             "config_invalid_json",
             f"Invalid JSON constant '{invalid.token}' in '{file}'.",
@@ -120,10 +124,10 @@ def _object_from_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            raise _DuplicateField(key)
+            raise DuplicateField(key)
         result[key] = value
     return result
 
 
 def _reject_constant(token: str) -> Any:
-    raise _InvalidConstant(token)
+    raise InvalidConstant(token)

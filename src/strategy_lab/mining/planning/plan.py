@@ -1,11 +1,13 @@
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from strategy_lab import strategies as strategy_registry
-from strategy_lab.config.load import LoadedConfig, load_config
+from strategy_lab.config.load import LoadedConfig
+from strategy_lab.config.search_request import search_configuration
 from strategy_lab.mining.planning.build import SearchPlan, build_search_plan
 
-__all__ = ["SearchPlan", "plan_payload", "search_plan"]
+__all__ = ["SearchPlan", "plan_from_configuration", "plan_payload", "search_plan"]
 
 
 def _config_file(loaded: LoadedConfig, field: str) -> str:
@@ -18,16 +20,20 @@ def search_plan(
     root: Path,
     strategy_name: str,
     instrument_name: str,
+    changes: Mapping[str, Any] | None = None,
 ) -> SearchPlan:
-    strategy = strategy_registry.get_strategy(strategy_name)
-    strategy_loaded = load_config(root, f"strategies/{strategy_name}")
-    search_loaded = load_config(root, "search")
-    instrument_loaded = load_config(root, f"instruments/{instrument_name}")
-    loaded_by_section = {
-        "strategy": strategy_loaded,
-        "search": search_loaded,
-        "instrument": instrument_loaded,
-    }
+    loaded_by_section = search_configuration(
+        root, strategy_name, instrument_name, changes
+    )
+    return plan_from_configuration(loaded_by_section, strategy_name, instrument_name)
+
+
+def plan_from_configuration(
+    loaded_by_section: Mapping[str, LoadedConfig],
+    strategy_name: str,
+    instrument_name: str,
+) -> SearchPlan:
+    strategy = strategy_registry.get_declaration(strategy_name)
 
     def file_label(section: str, field: str) -> str:
         return _config_file(loaded_by_section[section], field)
@@ -36,9 +42,9 @@ def search_plan(
         strategy_name,
         instrument_name,
         strategy,
-        strategy_loaded.model,
-        search_loaded.model,
-        instrument_loaded.model,
+        loaded_by_section["strategy"].model,
+        loaded_by_section["search"].model,
+        loaded_by_section["instrument"].model,
         file_label,
     )
 

@@ -10,6 +10,7 @@ TABLE = {
     "evaluation": {"planning"},
     "search": {"planning", "evaluation", "regions"},
     "files": {"planning", "evaluation", "regions", "search"},
+    "families": {"files", "planning", "evaluation"},
 }
 
 
@@ -162,6 +163,13 @@ def test_clean_sample_passes(tmp_path):
         "from strategy_lab.mining.files.round_writer import RoundWriter\n",
     )
     write(tmp_path, "strategy_lab/mining/files/round_writer.py", "RoundWriter = 1\n")
+    write(
+        tmp_path,
+        "strategy_lab/mining/families/grouping.py",
+        "from strategy_lab.mining.files.line_ids import format_line_id\n"
+        "from strategy_lab.mining.planning.values import range_values\n"
+        "from strategy_lab.mining.evaluation.signal_cache import SignalCache\n",
+    )
     assert check_mining(tmp_path) == []
 
 
@@ -227,6 +235,11 @@ def test_non_empty_init_fails(tmp_path):
             "strategy_lab/mining/search/search_round.py",
             "from strategy_lab.mining.genes import decode_solution\n",
             "imports unknown mining subpackage genes",
+        ),
+        (
+            "strategy_lab/mining/families/grouping.py",
+            "from strategy_lab.mining.regions.region_batch import RegionBatch\n",
+            "families imports disallowed subpackage regions",
         ),
     ],
 )

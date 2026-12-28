@@ -1,19 +1,26 @@
+from collections.abc import Iterable
 import os
 from pathlib import Path
 from typing import Any
 
 from strategy_lab.errors import SlabError
 from strategy_lab.jobs.manage.common import require_data_path, require_task
+from strategy_lab.jobs.manage.family_store import attach_family_ids
 from strategy_lab.jobs.state.folders import resolve_task_folder
-from strategy_lab.mining.files.round_files import round_paths
-from strategy_lab.platform.links import is_link
 from strategy_lab.mining.files.round_decode import (
     MEMORY_ERRORS,
     query_memory_error,
 )
+from strategy_lab.mining.files.results_cache import cached_results_connection
 from strategy_lab.mining.files.results_export import (
     export_results_csv,
     validate_export_target,
+)
+from strategy_lab.mining.files.results_options import (
+    PARAMETER_PREFIX,
+    LineQuery,
+    parse_line_query,
+    validate_parameter_sort,
 )
 from strategy_lab.mining.files.results_reader import (
     count_results,
@@ -21,7 +28,10 @@ from strategy_lab.mining.files.results_reader import (
     load_round_into_results,
     open_results_connection,
 )
+from strategy_lab.mining.files.round_files import round_paths
+from strategy_lab.platform.links import is_link
 from strategy_lab.storage.queue.rounds import list_rounds
+from strategy_lab.strategies import get_declaration
 
 
 def _check_page(page: int, page_size: int) -> None:
@@ -110,6 +120,40 @@ def _load_rounds(connection, data_path: Path, task, selected) -> None:
             ) from None
 
 
+def _query_cached(data_path, task, finished, selected, options, line_keys=None):
+    folder = resolve_task_folder(data_path, task.id, task.result_folder)
+    rounds = [(row.round_number, row.round_key) for row in finished]
+    wanted = [(row.round_number, row.round_key) for row in selected]
+    try:
+        with cached_results_connection(
+            data_path, task.id, folder, rounds, wanted
+        ) as conn:
+            total = count_results(conn, options=options, line_keys=line_keys)
+            if options.page > _total_pages(total, options.page_size):
+                lines = []
+            else:
+                offset = (options.page - 1) * options.page_size
+                lines = fetch_results_page(
+                    conn,
+                    options=options,
+                    line_keys=line_keys,
+                    limit=options.page_size,
+                    offset=offset,
+                )
+    except SlabError:
+        raise
+    except MEMORY_ERRORS:
+        raise query_memory_error(
+            f"The results query for task {task.id} ran out of memory."
+        ) from None
+    attach_family_ids(data_path, task, lines)
+    return total, lines
+
+
+def _total_pages(total: int, page_size: int) -> int:
+    return (total + page_size - 1) // page_size if total else 0
+
+
 def search_results(
     root: Path,
     task_id: int,
@@ -122,24 +166,13 @@ def search_results(
     _check_page(page, page_size)
     data_path = require_data_path(root, task_id)
     task, rows, finished, selected = _select_rounds(data_path, task_id, round_number)
-    try:
-        with open_results_connection() as connection:
-            _load_rounds(connection, data_path, task, selected)
-            total = count_results(connection, sweep_only=sweep_only)
-            offset = (int(page) - 1) * int(page_size)
-            lines = fetch_results_page(
-                connection,
-                sweep_only=sweep_only,
-                limit=int(page_size),
-                offset=offset,
-            )
-    except SlabError:
-        raise
-    except MEMORY_ERRORS:
-        raise query_memory_error(
-            f"The results query for task {task.id} ran out of memory."
-        ) from None
-    total_pages = (total + int(page_size) - 1) // int(page_size) if total else 0
+    options = LineQuery(
+        round_number=None if round_number is None else int(round_number),
+        sweep=bool(sweep_only),
+        page=int(page),
+        page_size=int(page_size),
+    )
+    total, lines = _query_cached(data_path, task, finished, selected, options)
     return {
         "status": "ok",
         "task_id": task.id,
@@ -152,7 +185,44 @@ def search_results(
         "total_lines": total,
         "page": int(page),
         "page_size": int(page_size),
-        "total_pages": total_pages,
+        "total_pages": _total_pages(total, int(page_size)),
+        "lines": lines,
+    }
+
+
+def search_lines(
+    root: Path,
+    task_id: int,
+    *,
+    params: Iterable[tuple[str, str]] = (),
+    line_keys=None,
+) -> dict[str, Any]:
+    options = parse_line_query(params)
+    data_path = require_data_path(root, task_id)
+    task, rows, finished, selected = _select_rounds(
+        data_path, task_id, options.round_number
+    )
+    if options.sort.startswith(PARAMETER_PREFIX):
+        declaration = get_declaration(task.strategy)
+        validate_parameter_sort(options, [param.name for param in declaration.params])
+    total, lines = _query_cached(
+        data_path,
+        task,
+        finished,
+        selected,
+        options,
+        line_keys=line_keys,
+    )
+    return {
+        "task_id": task.id,
+        "strategy": task.strategy,
+        "instrument": task.instrument,
+        "rounds_finished": len(finished),
+        "rounds_total": task.total_rounds,
+        "total_lines": total,
+        "page": options.page,
+        "page_size": options.page_size,
+        "total_pages": _total_pages(total, options.page_size),
         "lines": lines,
     }
 

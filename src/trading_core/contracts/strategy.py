@@ -1,5 +1,5 @@
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from trading_core.contracts.errors import ContractError
 from trading_core.contracts.params import NAME_PATTERN, ParamSpec
@@ -10,12 +10,11 @@ Signal = Callable[..., object]
 
 
 @dataclass(frozen=True, slots=True)
-class Strategy:
+class StrategyDeclaration:
     name: str
     label: str
     params: tuple[ParamSpec, ...]
     warmup: Warmup
-    signal: Signal
     own_exit: bool = False
 
     def __post_init__(self) -> None:
@@ -57,6 +56,30 @@ class Strategy:
             seen.add(item.name)
         if not callable(self.warmup):
             fail("invalid_warmup", "warmup must be callable", "warmup")
-        if not callable(self.signal):
-            fail("signal_not_callable", "signal must be callable", "signal")
         object.__setattr__(self, "params", params)
+
+    def with_signal(self, signal: Signal) -> "Strategy":
+        return Strategy(
+            name=self.name,
+            label=self.label,
+            params=self.params,
+            warmup=self.warmup,
+            own_exit=self.own_exit,
+            signal=signal,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Strategy(StrategyDeclaration):
+    signal: Signal = field(kw_only=True)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not callable(self.signal):
+            strategy = self.name if isinstance(self.name, str) else None
+            raise ContractError(
+                "signal_not_callable",
+                "signal must be callable",
+                strategy=strategy,
+                field="signal",
+            )

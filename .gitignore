@@ -1,24 +1,9 @@
-# adp:begin ignore
-.adp-harness/
-.opencode/
-.opencode/agents/adp-lead.md
-.opencode/agents/adp-maker.md
-.opencode/agents/adp-researcher.md
-.opencode/commands/adp-setup.md
-.opencode/plugins/adp.ts
-opencode.json
-# adp:end ignore
-
-docs/
-AGENTS.md
-CLAUDE.md
-.pi/
-
 /data/*
 !/data/source/
 /data/source/*
 !/data/source/WIN_N/
 /configs/device.json
+/configs/api.json
 /configs/import.json
 /configs/search.json
 /configs/strategies/

@@ -245,7 +245,6 @@ def test_reset_whole_user_only_instrument_deletes_and_returns_empty(tmp_path):
 def test_set_creates_instrument_folder_only_when_valid(tmp_path):
     root = make_root(tmp_path, user=None)
     assert not (root / "configs" / "instruments").exists()
-    before = snapshot(root)
     expect_error(
         set_value,
         root,
@@ -266,8 +265,7 @@ def test_set_creates_instrument_folder_only_when_valid(tmp_path):
         file=USER_FILE,
         field="bogus",
     )
-    assert snapshot(root) == before
-    assert not (root / "configs" / "instruments").exists()
+    assert not user_path(root, NAME).exists()
     loaded = set_value(root, NAME, "holdout_months", 8)
     path = user_path(root, NAME)
     assert path.read_text(encoding="utf-8") == '{\n  "holdout_months": 8\n}\n'

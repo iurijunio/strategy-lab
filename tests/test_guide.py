@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from strategy_lab.api.app import create_app
 from strategy_lab.cli.main import _build_parser
 from strategy_lab.config.models import CONFIG_MODELS, InstrumentSheet, StrategyConfig
 
@@ -13,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = ROOT / "guide" / "commands.md"
 CONFIGURATION = ROOT / "guide" / "configuration.md"
 PAGES = [ROOT / "README.md", *sorted((ROOT / "guide").glob("*.md"))]
+API_GUIDES = sorted((ROOT / "guide").glob("api*.md"))
+API_ROUTE_TOKEN = re.compile(
+    r"`((?:GET|POST|PATCH|PUT|DELETE) (/(?:api/v1/|openapi\.json)[^\s?`]*))"
+)
 
 
 def leaf_commands(parser: ArgumentParser) -> Iterator[str]:
@@ -59,6 +64,34 @@ DYNAMIC_CODE_CALLERS = {
         "SlabError",
         "arg0",
         "exc.code",
+    ),
+    (
+        "strategy_lab/jobs/manage/line.py",
+        "_round_error",
+        "SlabError",
+        "arg0",
+        "exc.code",
+    ),
+    (
+        "strategy_lab/jobs/manage/line_process.py",
+        "_error_from_child",
+        "SlabError",
+        "arg0",
+        "code",
+    ),
+    (
+        "strategy_lab/api/attempts.py",
+        "delete_attempts_route",
+        "SlabError",
+        "arg0",
+        "exc.code",
+    ),
+    (
+        "strategy_lab/api/results.py",
+        "_with_hint",
+        "SlabError",
+        "arg0",
+        "error.code",
     ),
 }
 POSITIONAL_CODE_ARGS = {"file_lock": 1, "finish_failure": 2}
@@ -213,3 +246,19 @@ def test_configuration_fields_match_the_guide(name, model):
 def test_links_point_to_existing_files(page):
     links = re.findall(r"\]\((?!https?:)([^)#]+)", page.read_text(encoding="utf-8"))
     assert [link for link in links if not (page.parent / link).exists()] == []
+
+
+def test_every_api_route_is_documented(tmp_path):
+    app = create_app(tmp_path)
+    routes = {
+        f"{method.upper()} {path}"
+        for path, operations in app.openapi()["paths"].items()
+        for method in operations
+        if method.lower() in {"get", "post", "patch", "put", "delete"}
+    } | {"GET /openapi.json"}
+    documented = {
+        match.group(1)
+        for page in API_GUIDES
+        for match in API_ROUTE_TOKEN.finditer(page.read_text(encoding="utf-8"))
+    }
+    assert documented == routes

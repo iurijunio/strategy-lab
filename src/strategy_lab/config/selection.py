@@ -22,7 +22,7 @@ def model_for(name: str):
         strategy = strategy_name(name)
         if not is_valid_strategy_name(strategy):
             raise _unknown_config(name)
-        strategy_registry.get_strategy(strategy)
+        strategy_registry.get_declaration(strategy)
         return StrategyConfig
     model_cls = CONFIG_MODELS.get(name)
     if model_cls is None:

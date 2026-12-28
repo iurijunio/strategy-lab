@@ -11,7 +11,9 @@ from strategy_lab.errors import SlabError
 WIN_NAME = "instruments/win"
 WIN_FACTORY = factory_path(project_root(), WIN_NAME).read_text(encoding="utf-8")
 STRATEGY_NAME = "strategies/channel_breakout"
-STRATEGY_FACTORY = factory_path(project_root(), STRATEGY_NAME).read_text(encoding="utf-8")
+STRATEGY_FACTORY = factory_path(project_root(), STRATEGY_NAME).read_text(
+    encoding="utf-8"
+)
 STRATEGY_USER_FILE = "configs/strategies/channel_breakout.json"
 RANGE = {"from": 10, "to": 500, "step": "10%", "test_zero": False}
 
@@ -119,7 +121,7 @@ def test_reset_nested_absent_field_does_not_write(tmp_path, monkeypatch):
     def forbid_replace(src, dst):
         raise AssertionError("write attempted")
 
-    monkeypatch.setattr("strategy_lab.config.store.os.replace", forbid_replace)
+    monkeypatch.setattr("strategy_lab.config.files.os.replace", forbid_replace)
     loaded = reset_value(root, STRATEGY_NAME, "instruments.win.channel_period.M1")
     assert path.read_bytes() == before
     assert loaded.model.instruments["win"]["channel_period"]["M1"].to == 2000

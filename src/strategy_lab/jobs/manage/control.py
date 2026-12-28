@@ -107,10 +107,12 @@ def cancel_job(root: Path, task_id: int) -> dict[str, Any]:
     )
 
 
-def resume_job(root: Path, task_id: int) -> dict[str, Any]:
+def resume_job(root: Path, task_id: int, run_requested: bool = False) -> dict[str, Any]:
     data_path = require_data_path(root, task_id)
     recover_before_command(data_path)
-    task = resume_task(data_path, task_id, code_signature())
+    task = resume_task(
+        data_path, task_id, code_signature(), run_requested=run_requested
+    )
     return _answer(task)
 
 

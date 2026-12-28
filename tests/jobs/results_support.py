@@ -36,6 +36,13 @@ CSV_COLUMNS = [
     "reason",
 ]
 TWO_ROUNDS = {"exit_modes": ["no_signal_exit", "opposite_signal"]}
+CSV_FIELDS = tuple(CSV_COLUMNS)
+
+
+def csv_view(line):
+    view = {name: line[name] for name in CSV_COLUMNS if name in line}
+    view["window"] = line["window"]
+    return view
 
 
 class Quiet:
@@ -67,6 +74,9 @@ def expected_lines(project, task_id):
             continue
         stored = read_round(folder, row.round_key)
         regions = stored.regions
+        timeframe, direction, stop_type, target_type, exit_mode = row.round_key.split(
+            ":"
+        )
         for line_index, line in enumerate(stored.lines):
             leader = line.leader
             parameters = {
@@ -81,8 +91,15 @@ def expected_lines(project, task_id):
             target_value = regions["gene_target"][leader]
             expected.append(
                 {
+                    "id": f"{row.round_number}-{line_index}",
+                    "family_id": None,
                     "round": row.round_number,
                     "round_key": row.round_key,
+                    "timeframe": timeframe,
+                    "direction": direction,
+                    "stop_type": stop_type,
+                    "target_type": target_type,
+                    "exit_mode": exit_mode,
                     "parameters": parameters,
                     "stop": int(stop_value)
                     if float(stop_value).is_integer()
@@ -112,7 +129,31 @@ def expected_lines(project, task_id):
     expected.sort(key=lambda item: (-item["median_fr"], *item["_order"]))
     for item in expected:
         item.pop("_order")
+    _attach_family_ids(project.data_path, task_id, folder, expected)
     return expected
+
+
+def _attach_family_ids(data_path, task_id, folder, expected):
+    from strategy_lab.errors import SlabError
+    from strategy_lab.mining.families.family_file import read_family_file
+    from strategy_lab.storage.queue.family_joins import list_family_joins
+
+    ready = {
+        row.timeframe
+        for row in list_family_joins(data_path, task_id)
+        if row.state == "ready"
+    }
+    mapping = {}
+    for timeframe in ready:
+        try:
+            document = read_family_file(folder, timeframe)
+        except SlabError:
+            continue
+        for family in document["families"]:
+            for line_id in family["line_ids"]:
+                mapping[line_id] = family["id"]
+    for item in expected:
+        item["family_id"] = mapping.get(item["id"]) if item["to_scan"] else None
 
 
 def run_small_search(project):
@@ -153,7 +194,7 @@ def parse_csv(path, header=True):
     return parsed
 
 
-def rewrite_parquet(path, query, params):
+def rewrite_parquet(path, query, params, metadata_override=None):
     with duckdb.connect(":memory:") as connection:
         rows = connection.execute(
             "SELECT key, value FROM parquet_kv_metadata(?)", [str(path)]
@@ -163,6 +204,8 @@ def rewrite_parquet(path, query, params):
             metadata[key.decode("utf-8") if isinstance(key, bytes) else str(key)] = (
                 value.decode("utf-8") if isinstance(value, bytes) else str(value)
             )
+        if metadata_override:
+            metadata.update(metadata_override)
         parts = []
         for key, value in metadata.items():
             escaped = value.replace("'", "''")

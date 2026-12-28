@@ -16,3 +16,10 @@ def isolated_duckdb_temp(monkeypatch, tmp_path):
     monkeypatch.setenv("TMP", str(root))
     monkeypatch.setenv("TMPDIR", str(root))
     monkeypatch.setattr(temp_cleanup, "system_temp_dir", lambda: root)
+
+
+@pytest.fixture(scope="session")
+def multi_results(tmp_path_factory):
+    from results_multi import build_multi_project
+
+    return build_multi_project(tmp_path_factory.mktemp("multi-results"))

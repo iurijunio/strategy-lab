@@ -47,7 +47,7 @@ When `configs/device.json` is missing, `slab doctor` and `slab worker` create it
 - `min_cores`: factory 1, smallest written `cores`.
 - `min_memory_mb`: factory 1024, smallest written `max_memory_mb`.
 
-Creation is exclusive: two processes at once never overwrite each other, and a half-written file is never left. The lock file is `configs/instruments/.device.lock`, inside the git-ignored `configs/instruments/` folder; a process that finds it held waits briefly and then sees the finished file. The temporary file and replacement are in `configs/`. An existing `configs/device.json` is never changed by the program, even when it is broken, empty or partial. The other fields keep coming from `configs/defaults/device.json`.
+Creation is exclusive: two processes at once never overwrite each other, and a half-written file is never left. Every configuration write (set, reset, create and device creation) holds the lock file `configs/instruments/.device.lock`, inside the git-ignored `configs/instruments/` folder. A process that finds the lock held waits up to 2 seconds and fails with `device_config_busy` when it stays held. `slab search plan` and `slab search start` read the configuration under the same lock. They may create the lock file but write no configuration file. The `configs/instruments` folder must be writable. The temporary file is created in the target file's folder and replaced on success. Automatic creation never changes an existing `configs/device.json`, even when it is broken, empty or partial; the other fields keep coming from `configs/defaults/device.json`.
 
 ## `import`
 
@@ -56,6 +56,16 @@ Origin folder of the candles. `configs/import.json` stays out of git, because ea
 | Field | Factory | Accepts |
 |---|---|---|
 | `source_path` | `data/source` | text: folder with the source candles; a relative path starts at the project root; no null character |
+
+## `api`
+
+Settings of the HTTP API started by `slab api`. `configs/api.json` stays out of git, because each device has its own. A change takes effect only after the API is reopened.
+
+| Field | Factory | Accepts |
+|---|---|---|
+| `host` | `127.0.0.1` | `localhost` or an IP address: address the API listens on; use `0.0.0.0` to answer the home network |
+| `port` | 8765 | integer from 1 to 65535: TCP port the API listens on |
+| `allowed_origins` | none | list of origins allowed to call the API beyond `http://localhost` and `http://127.0.0.1` on any port; each is exact `http://` or `https://` plus host and optional port, without path or wildcard |
 
 ## `search`
 
@@ -84,6 +94,7 @@ A range has `from`, `to` and `step`. The step is a positive percentage text such
 | `near_copy_max_steps` | 2 | integer, 0 or more: maximum distance in steps between near copies |
 | `good_marker_min_members` | 3 | integer, 1 or more: members needed to mark a good cluster |
 | `seed_min_fr` | 5.0 | number above zero: FR of the best member needed to send a line to the sweep; must be at least `good_region_min_fr` |
+| `family_min_equal_trades` | 0.7 | number above zero and up to 1: minimum share of equal trades over the union for a line to join a family |
 
 ## `instruments/<name>`
 

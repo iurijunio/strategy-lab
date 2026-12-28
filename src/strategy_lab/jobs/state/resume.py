@@ -6,7 +6,12 @@ from strategy_lab.storage.queue.models import Task
 from strategy_lab.storage.queue.tasks import change_state, get_task
 
 
-def resume_task(data_path: Path, task_id: int, code_signature: str) -> Task:
+def resume_task(
+    data_path: Path,
+    task_id: int,
+    code_signature: str,
+    run_requested: bool = False,
+) -> Task:
     task = get_task(data_path, task_id)
     if task is None:
         raise task_not_found(task_id)
@@ -22,7 +27,9 @@ def resume_task(data_path: Path, task_id: int, code_signature: str) -> Task:
             f"Task {task_id} is '{task.state}'; only paused or failed tasks can be resumed.",
             "Wait for the task to finish, pause it first or create a new task.",
         )
-    if not change_state(data_path, task_id, task.state, "queued"):
+    if not change_state(
+        data_path, task_id, task.state, "queued", run_requested=run_requested
+    ):
         raise SlabError(
             "task_state_invalid",
             f"Task {task_id} changed state and could not be resumed.",

@@ -121,6 +121,13 @@ def test_check_signal_accepts_strategy():
     assert check_signal(channel_breakout.strategy) is None
 
 
+def test_build_strategy_is_cached():
+    first = channel_breakout.build_strategy()
+    second = channel_breakout.build_strategy()
+    assert first is second
+    assert first.signal is second.signal
+
+
 def test_long_and_short_entries():
     high = [10, 12, 11, 13, 11, 11, 11, 14]
     low = [8, 9, 8, 10, 7, 8, 9, 11]

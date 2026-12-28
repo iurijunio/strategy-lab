@@ -36,6 +36,9 @@ class Task:
     candle_signature: str | None
     total_rounds: int | None
     result_folder: str | None
+    request: dict[str, Any] | None
+    click_configuration: dict[str, Any] | None
+    run_requested: bool
 
 
 @dataclass(frozen=True)
@@ -65,6 +68,19 @@ class Attempt:
     sharpe_mean: float | None
     sharpe_variance: float | None
     sharpe_best: float | None
+
+
+@dataclass(frozen=True)
+class FamilyJoin:
+    task_id: int
+    timeframe: str
+    state: str
+    min_equal_trades: float | None
+    line_count: int | None
+    family_count: int | None
+    updated_at: str | None
+    failure_code: str | None
+    failure_message: str | None
 
 
 @dataclass(frozen=True)
