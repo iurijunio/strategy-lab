@@ -247,6 +247,24 @@ When the API runs without a window, its output and startup errors go to `data_pa
 
 `slab tui` opens a panel in the terminal, with texts in Portuguese. It talks only to the HTTP API, at the address in the `api` configuration. If the API is closed, the panel starts it without another window and closes it on exit; an API that was already open stays open. Closing the panel never stops a running search. When the API does not open, the panel shows the reason and a button to try again.
 
+The top of the screen shows the state of the API and the worker, and the memory and CPU of strategy-lab and of the whole device. Both CPU values use the same scale: 100% is the whole device. A value the system does not provide appears as `-`.
+
+| Area | Key | What it does |
+|---|---|---|
+| `Painel` | `1` | queue, progress of the selected search and its best lines |
+| `Nova busca` | `2` | creates a search; changed ranges, timeframes and directions apply only to that search and never change the saved configuration |
+| `Linhas` | `3` | lines of the search selected in `Painel`, with filters, sorting and pages |
+
+| Where | Keys |
+|---|---|
+| `Painel` | `i` start, `p` pause, `r` resume, `c` cancel, `x` delete, `Enter` on a best line opens it |
+| `Linhas` | `n` next page, `b` previous page, `f` filters, `u` reload, `Enter` opens the line |
+| Opened line | `Esc` goes back, even before the calculation ends |
+| Confirmation of cancel and delete | `s` yes, `n` or `Esc` no |
+| Main screen | `q` quits |
+
+In `Nova busca`, use a comma for decimals. The two buttons become available when the API accepts the plan: `Iniciar busca` runs the search and `Adicionar à fila` only stores it.
+
 Use the keys in the footer or the mouse. It needs an interactive terminal: with redirected input or output it fails with `usage_error`. On Windows, use Windows Terminal.
 
 ## Error codes

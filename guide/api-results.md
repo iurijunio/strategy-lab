@@ -75,7 +75,7 @@ Response:
 ```
 
 - `id` is fixed. Treat it as text for `GET /lines/{line_id}`.
-- `family_id` is `null` until the families block is ready.
+- `family_id` is `null` when the line does not go to the sweep or its timeframe join is not `ready`.
 - `stop` is in points or in % according to `stop_type`. `target` is a multiple of the stop.
 - `window`: `start` and `end` are the first and last entry times. `close` is the forced close.
 - `members`: near-identical copies grouped by the search. `median_fr` is their median FR.
