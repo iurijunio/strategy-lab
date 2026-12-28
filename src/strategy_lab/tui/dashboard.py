@@ -80,6 +80,11 @@ class Dashboard(VerticalScroll):
         self._select(current_key(table))
         self.refresh_bindings()
 
+    def select_task(self, task_id: int) -> None:
+        if str(task_id) in self._tasks:
+            table = self.query_one("#queue", DataTable)
+            table.move_cursor(row=list(self._tasks).index(str(task_id)))
+
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if action != "task":
             return True

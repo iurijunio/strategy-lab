@@ -107,6 +107,81 @@ Screen.-old .frame {
     text-opacity: 60%;
 }
 
+#choices, #form, #marks, #create, #ranges, #plan, #search-problem {
+    height: auto;
+}
+
+#choices Select, #marks SelectionList {
+    width: 1fr;
+}
+
+#choices Select, #marks SelectionList {
+    height: auto;
+    border: round $panel;
+    background: $background;
+}
+
+#choices Select:focus, #marks SelectionList:focus {
+    border: round $primary;
+}
+
+#choices SelectCurrent {
+    border: none !important;
+}
+
+#marks SelectionList {
+    max-height: 8;
+}
+
+.range-row {
+    height: auto;
+}
+
+.range-name {
+    width: 2fr;
+    margin-right: 1;
+}
+
+.range-scope {
+    width: 10;
+}
+
+.range-row Input, .range-title {
+    width: 1fr;
+    margin-right: 1;
+}
+
+.range-row Checkbox, .range-title.-last {
+    width: 11;
+    margin-right: 0;
+}
+
+#range-titles, .range-scope {
+    color: $text-muted;
+}
+
+#new_search Checkbox > .toggle--button,
+#marks SelectionList > .selection-list--button,
+#marks SelectionList > .selection-list--button-highlighted {
+    color: $panel;
+}
+
+#new_search Checkbox.-on > .toggle--button {
+    color: $text-success;
+}
+
+#new_search .-refused {
+    background: $error 40%;
+}
+
+#search-problem {
+    color: $warning;
+}
+
+#create Button {
+    margin-right: 2;
+}
+
 Confirm {
     align: center middle;
 }

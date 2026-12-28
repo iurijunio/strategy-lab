@@ -16,6 +16,7 @@ from strategy_lab.tui.api.address import api_base_url
 from strategy_lab.tui.api.client import ApiClient, ApiRefusal
 from strategy_lab.tui.api.session import ApiSession
 from strategy_lab.tui.dashboard import Dashboard
+from strategy_lab.tui.new_search import NewSearch, SearchCreated
 from strategy_lab.tui.problems import problem_text
 from strategy_lab.tui.status import Status, status_line
 from strategy_lab.tui.theme import THEME
@@ -65,9 +66,9 @@ class SlabTui(App[None]):
             )
             with ContentSwitcher(id="areas", initial="dashboard"):
                 yield Dashboard(id="dashboard", classes="area")
-                for area in ("new_search", "lines"):
-                    with VerticalScroll(id=area, classes="area"):
-                        yield Static(texts.AREA_PENDING)
+                yield NewSearch(id="new_search", classes="area")
+                with VerticalScroll(id="lines", classes="area"):
+                    yield Static(texts.AREA_PENDING)
         yield Footer()
 
     def on_mount(self) -> None:
@@ -91,7 +92,16 @@ class SlabTui(App[None]):
         self.query_one("#areas", ContentSwitcher).current = area
         menu = self.query_one("#menu", OptionList)
         menu.highlighted = menu.get_option_index(area)
-        self.query_one(f"#{area}").focus()
+        if area == "new_search":
+            self.query_one(NewSearch).open()
+        else:
+            self.query_one(f"#{area}").focus()
+
+    @on(SearchCreated)
+    async def _search_created(self, event: SearchCreated) -> None:
+        self.action_show_area("dashboard")
+        await self.refresh_status()
+        self.query_one(Dashboard).select_task(event.task_id)
 
     def action_help_quit(self) -> None:
         self.notify(texts.QUIT_HELP)

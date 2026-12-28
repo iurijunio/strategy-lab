@@ -85,6 +85,44 @@ NO = "Não"
 YES_KEY = "Sim (s)"
 NO_KEY = "Não (n)"
 
+CHOOSE = "Escolha"
+SEARCH_FIELDS = {
+    "strategy": "Estratégia",
+    "instrument": "Ativo",
+    "timeframes": "Tempos gráficos",
+    "directions": "Direções",
+}
+RANGES = "Faixas dos parâmetros (só para esta busca)"
+RANGE_COLUMNS = ("Parâmetro", "Vale para", "De", "Até", "Passo", "Testar zero")
+OTHER_TIMEFRAMES = "outros"
+START_SEARCH = "Iniciar busca"
+STORE_SEARCH = "Só colocar na fila"
+PLANNING = "Calculando o plano..."
+CREATING = "Criando a busca..."
+PLAN_ROUNDS = "Rodadas"
+PLAN_COMBINATIONS = "Combinações"
+WARNING = "Aviso"
+PLAN_WARNINGS = {
+    "window_time_adjusted": (
+        "Um horário salvo não encaixa no passo de horário. "
+        "A busca usa o horário anterior que encaixa."
+    ),
+}
+NO_CHOICES = "Nenhuma estratégia ou ativo disponível."
+NO_RANGES = (
+    "Esta estratégia ainda não tem faixas para este ativo. "
+    "Cadastre as faixas na configuração antes de iniciar."
+)
+FIELD_PROBLEMS = {
+    "range": (
+        "Faixa recusada no campo marcado. De e Até são números, e Até não pode ser "
+        "menor que De. O passo é um número maior que zero ou uma porcentagem, como 10%. "
+        "Use vírgula nos decimais e nenhum ponto."
+    ),
+    "timeframes": "Marque pelo menos um tempo gráfico aceito pelo ativo.",
+    "directions": "Marque pelo menos uma direção.",
+}
+
 RETRY = "Tentar de novo"
 QUIT = "Sair"
 QUIT_HELP = "Para sair do painel, use Ctrl+Q."
@@ -104,6 +142,11 @@ ERRORS = {
     "code_changed": (
         "O código mudou desde o começo desta busca. Peça uma busca nova no lugar dela."
     ),
+    "config_duplicate_field": "Um campo aparece duas vezes na configuração.",
+    "config_invalid_json": "Um arquivo de configuração está danificado.",
+    "config_invalid_value": "A API recusou um valor da configuração.",
+    "config_not_found": "Falta um arquivo de configuração.",
+    "config_unknown_field": "A configuração tem um campo que a API não conhece.",
     "memory_limit": "A memória passou do limite configurado para o aparelho.",
     "query_memory_limit": "A consulta das linhas passou do limite de memória.",
     "round_file_corrupted": "Um arquivo de resultados desta busca está danificado.",
