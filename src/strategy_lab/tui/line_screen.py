@@ -30,7 +30,6 @@ class LineScreen(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         with VerticalScroll(id="opened", classes="area", can_focus=False) as area:
             area.border_title = self._title
-            yield Static(texts.NOT_VALIDATED, classes="not-validated")
             yield Static(line_facts(self._line, self._labels), id="line-facts")
             yield Static(id="line-check", markup=False)
             yield Static(texts.CALCULATING, id="line-note", markup=False)

@@ -58,7 +58,6 @@ def test_pages_sort_and_open_by_keyboard(panel, monkeypatch, width):
     async def scenario(pilot):
         first = await open_area(pilot, panel)
         assert app.query_one("#line-rows").has_focus
-        assert texts.NOT_VALIDATED in shown(app, "#lines .not-validated")
         rows = table_rows(app, "#line-rows")
         for line in first["lines"]:
             sign = "+" if line["net"] > 0 else ""

@@ -2,8 +2,6 @@
 
 This page covers the result list, one opened line and the attempt count. All routes live under `/api/v1`. Values are JSON without rounding. Example numbers are illustrative.
 
-The result list is not validated yet. Sweep, WFA and holdout are still pending. Show this warning on the screen.
-
 ## List lines
 
 `GET /api/v1/searches/{task_id}/lines` returns the lines of a search in pages. Finished rounds appear while the search still runs.

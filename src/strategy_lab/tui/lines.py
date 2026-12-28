@@ -36,7 +36,6 @@ class Lines(VerticalScroll):
 
     def compose(self) -> ComposeResult:
         yield Static(id="lines-search", markup=False)
-        yield Static(texts.NOT_VALIDATED, classes="not-validated")
         yield LineFilters(id="filters")
         yield Static(id="lines-page", markup=False)
         yield Static(id="lines-note", markup=False)

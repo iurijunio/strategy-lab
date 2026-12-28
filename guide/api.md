@@ -138,7 +138,7 @@ Worker state has three fields. `state` is `stopped`, `starting` or `running`:
 ```
 
 - `strategy` and `instrument` are required. `changes` is optional and defaults to `{}`. `run` is optional and defaults to `true`.
-- `run` means "Iniciar busca": the task is stored and the worker opens if needed. `run: false` is "só colocar na fila": the task is stored and stays `queued` with `run_requested: false`. `POST /api/v1/searches/plan` ignores `run`.
+- `run` means "Iniciar busca": the task is stored and the worker opens if needed. `run: false` is "Adicionar à fila": the task is stored and stays `queued` with `run_requested: false`. `POST /api/v1/searches/plan` ignores `run`.
 - Changes in the request apply only to this plan or search; they never change saved configuration files. The screen opens with `GET /config` for `instruments/<asset>`, `strategies/<strategy>` and `search`, and sends only what the user changed.
 - Accepted keys in `changes`: `instruments/<asset>` accepts `timeframes`, `trading_days`, `first_entry_time`, `last_entry_time`, `forced_close_time`, `stop_points`; `strategies/<strategy>` accepts all fields; `search` accepts all fields except `family_min_equal_trades`.
 - A field that exists but is not accepted here is `400` with `config_invalid_value` and `field`. An unknown field name is `400` with `config_unknown_field`. A malformed body, wrong type, missing `strategy` or `instrument`, non-object `changes` or unknown body key is `400` with `usage_error`. An unknown strategy or instrument is `404` with `strategy_not_found` or `instrument_not_found`; a malformed name is `404` with `config_not_found`. A refused request creates no task.

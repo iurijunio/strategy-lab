@@ -205,7 +205,7 @@ Screen.-old .frame {
     height: auto;
 }
 
-.not-validated, #lines-note, #line-check, #line-note {
+#lines-note, #line-check, #line-note {
     color: $warning;
 }
 

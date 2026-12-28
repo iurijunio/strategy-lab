@@ -29,6 +29,7 @@ def test_top_shows_the_usage_of_the_api(project, api_transport, width):
         assert shown(app, "#usage") == (
             "strategy-lab: 1.536 MB, CPU 12,3%   Sistema: 8,1/15,9 GB, CPU 30,0%"
         )
+        await wait_until(pilot, lambda: app.query_one("#usage").region.height > 0)
         status = app.query_one("#status").region
         usage = app.query_one("#usage").region
         assert (status.height, usage.height) == (1, 1)
