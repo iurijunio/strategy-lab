@@ -19,6 +19,15 @@ WORKER_COLORS = {
     "starting": WARNING,
     "running": RUNNING,
 }
+TASK_COLORS = {
+    "queued": MUTED,
+    "running": RUNNING,
+    "paused": WARNING,
+    "done": PROFIT,
+    "failed": LOSS,
+    "cancelled": MUTED,
+}
+DIRECTION_COLORS = {"long": LONG, "short": SHORT}
 
 THEME = Theme(
     name="slab",

@@ -4,10 +4,8 @@ import socket
 import sys
 from pathlib import Path
 
-import httpx
 import pytest
 
-from strategy_lab.api.app import create_app
 from strategy_lab.config.paths import project_root
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -31,19 +29,6 @@ def project(tmp_path):
 
 @pytest.fixture
 def api_transport(project):
-    class IdleWorker:
-        pid = 0
+    from panel_support import api_over
 
-        def is_alive(self):
-            return True
-
-        def exit_result(self):
-            return None
-
-        def stop(self):
-            pass
-
-    app = create_app(
-        project, allowed_origins=(), worker_opener=lambda root: IdleWorker()
-    )
-    return httpx.ASGITransport(app=app)
+    return api_over(project)

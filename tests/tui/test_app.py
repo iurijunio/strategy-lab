@@ -1,9 +1,9 @@
 import asyncio
-import time
 
 import httpx
 import pytest
-from textual.widgets import Button, ContentSwitcher, OptionList, Static
+from panel_support import run_panel, shown, wait_until
+from textual.widgets import Button, ContentSwitcher, OptionList
 
 from strategy_lab.tui import app as panel_module
 from strategy_lab.tui import texts
@@ -34,28 +34,11 @@ def fixed_answers(health=HEALTH, worker=WORKER, worker_status=200):
     def answer(request):
         if request.url.path.endswith("/health"):
             return httpx.Response(200, json=health)
+        if not request.url.path.endswith("/worker"):
+            return httpx.Response(200, json={"strategies": [], "tasks": []})
         return httpx.Response(worker_status, json=worker)
 
     return httpx.MockTransport(answer)
-
-
-def shown(app, selector):
-    return str(app.query_one(selector, Static).content)
-
-
-async def wait_until(pilot, condition, seconds=60):
-    deadline = time.monotonic() + seconds
-    while not condition():
-        assert time.monotonic() < deadline, shown(pilot.app, "#status")
-        await pilot.pause(0.02)
-
-
-def run_panel(app, scenario, width=150):
-    async def run():
-        async with app.run_test(size=(width, 40)) as pilot:
-            await scenario(pilot)
-
-    asyncio.run(run())
 
 
 @pytest.mark.parametrize("width", [80, 150])
@@ -116,11 +99,11 @@ def test_api_that_falls_is_reported_and_reconnected(
         )
         assert shown(app, "#notice-text") == texts.API_OFFLINE
         assert app.query_one("#notice").display
-        assert app.screen.has_class("-offline")
+        assert app.screen.has_class("-old")
         transport.down = False
         await wait_until(pilot, lambda: not app.query_one("#notice").display)
         assert texts.API_STATES["ready"] in shown(app, "#status")
-        assert not app.screen.has_class("-offline")
+        assert not app.screen.has_class("-old")
 
     run_panel(app, scenario)
 

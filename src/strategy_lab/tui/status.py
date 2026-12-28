@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any
 
 from textual.content import Content
 
@@ -11,10 +12,16 @@ class Status:
     platform: str | None = None
     worker: str | None = None
     problem: str | None = None
+    worker_failed: bool = False
+    tasks: list[dict[str, Any]] | None = None
+
+    @property
+    def is_old(self) -> bool:
+        return self.api != "connecting" and self.tasks is None
 
     @property
     def can_retry(self) -> bool:
-        return self.api in ("offline", "failed")
+        return self.worker_failed or self.api in ("offline", "failed")
 
 
 def status_line(status: Status) -> Content:
