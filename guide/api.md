@@ -39,10 +39,9 @@ Every error is JSON with `code`, `message` and `hint`:
 {"code": "task_not_found", "message": "Task 9 does not exist.", "hint": "List the jobs and use an existing task id."}
 ```
 
-- Decide by `code`. `message` and `hint` are text and may change.
+- Decide by `code`. `message` and `hint` are text and may change. No answer from the address means the device is offline.
 - Extra fields appear when they help find the problem: `field`, `file`, `line` and others such as `task_id` or `state`.
 - A page from an accepted origin can read the JSON body of error answers, including `403`, `404` and `409`.
-- No answer from the address means the device is offline.
 - Main status codes:
 
 | Status | Codes |
@@ -62,21 +61,22 @@ Codes in [the error code table](commands.md#error-codes) that are not listed her
 |---|---|
 | `GET /api/v1/health` | `status` (`"ok"`), `version` (text), `platform` (`"windows"` or `"linux"`), `restart_required` (boolean) |
 | `GET /api/v1/device` | `data_path` (text), `available_cores` (integer), `total_memory_mb` (integer), `device` (mapping of field name to `{value, origin}`) |
+| `GET /api/v1/usage` | `project` (`memory_mb`, `cpu_percent`) and `device` (`memory_mb`, `total_memory_mb`, `cpu_percent`) |
 | `GET /api/v1/worker` | worker state |
 | `POST /api/v1/worker` | worker state; marks every queued task to run and checks the queue |
 
-- `GET /api/v1/health`, `GET /api/v1/device`, `GET /api/v1/configs`, `GET /api/v1/config`, `GET /api/v1/config/schema`, `GET /api/v1/strategies`, `GET /api/v1/worker` and `GET /openapi.json` never create or change files.
+- `GET /api/v1/health`, `GET /api/v1/device`, `GET /api/v1/configs`, `GET /api/v1/config`, `GET /api/v1/config/schema`, `GET /api/v1/strategies`, `GET /api/v1/usage`, `GET /api/v1/worker` and `GET /openapi.json` never create or change files.
 - `GET /api/v1/jobs` and `GET /api/v1/jobs/{task_id}` first recover a task left `running` without a live worker: it becomes `failed` with `failure_code: "worker_crashed"`, or `cancelled` when a cancel was pending. That recovery changes the database.
+- In `usage`, `project` adds up the processes of this project's Python: API, worker, panel and `slab` commands. Both `cpu_percent` values use the whole device as 100%. They cover the time since the previous reading, so the first one is `null`, as is a value the system does not give. Readings less than 1 second apart repeat the last answer.
 - `device` values come from `configs/device.json` and `configs/defaults/device.json`; `origin` is `user` or `factory`.
 - `restart_required` is `true` when source files on disk changed after the API opened. Show a warning.
 
-Worker state has three fields:
+Worker state has three fields. `state` is `stopped`, `starting` or `running`:
 
 ```json
 {"state": "running", "started_at": "2026-12-26T14:00:00+00:00", "last_error": null}
 ```
 
-- `state`: `stopped`, `starting` or `running`.
 - `started_at`: UTC time of the worker opened by this API, with `+00:00`; `null` in `stopped` and `starting`, and for a worker opened by another process.
 - `last_error`: `null` or `{"code": "...", "message": "..."}` from the last failed opening. A worker already running is not an error. It returns to `null` when a worker opens. A worker lock that cannot be read appears as `stopped` with `last_error` `internal_error`.
 - `POST /api/v1/worker` marks all `queued` tasks with `run_requested: true` and opens the worker if it is closed. With nothing queued it returns the current state and opens nothing.

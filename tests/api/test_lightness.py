@@ -31,6 +31,7 @@ with TestClient(app, base_url="http://127.0.0.1") as client:
     statuses = {
         "health": client.get("/api/v1/health").status_code,
         "device": client.get("/api/v1/device").status_code,
+        "usage": client.get("/api/v1/usage").status_code,
         "configs": client.get("/api/v1/configs").status_code,
         "config": client.get("/api/v1/config?name=device").status_code,
         "schema": client.get("/api/v1/config/schema?name=device").status_code,
@@ -216,6 +217,7 @@ def test_api_open_and_endpoints_load_no_heavy_or_cli_modules(tmp_path):
     assert answer["statuses"] == {
         "health": 200,
         "device": 200,
+        "usage": 200,
         "configs": 200,
         "config": 200,
         "schema": 200,

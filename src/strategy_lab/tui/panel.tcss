@@ -1,7 +1,24 @@
-#status {
+#top {
     height: auto;
     padding: 0 1;
     background: $panel;
+}
+
+#status {
+    height: auto;
+}
+
+#usage {
+    width: auto;
+    height: auto;
+}
+
+Screen.-full #top {
+    layout: horizontal;
+}
+
+Screen.-full #status {
+    width: 1fr;
 }
 
 #notice {

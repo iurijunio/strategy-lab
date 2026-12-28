@@ -22,6 +22,22 @@ class DeviceResponse(BaseModel):
     device: dict[str, DeviceField]
 
 
+class ProjectUsage(BaseModel):
+    memory_mb: int | None
+    cpu_percent: float | None
+
+
+class DeviceUsage(BaseModel):
+    memory_mb: int | None
+    total_memory_mb: int | None
+    cpu_percent: float | None
+
+
+class UsageResponse(BaseModel):
+    project: ProjectUsage
+    device: DeviceUsage
+
+
 class SearchRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 

@@ -10,6 +10,9 @@ MENU_TITLE = "Menu"
 DEVICE = "Aparelho"
 API = "API"
 WORKER = "Worker"
+PROJECT_USAGE = "strategy-lab"
+DEVICE_USAGE = "Sistema"
+CPU = "CPU"
 UNKNOWN = "sem informação"
 
 PLATFORMS = {"windows": "Windows", "linux": "Linux"}

@@ -17,6 +17,10 @@ HEALTH = {
     "restart_required": False,
 }
 WORKER = {"state": "stopped", "started_at": None, "last_error": None}
+USAGE = {
+    "project": {"memory_mb": 1, "cpu_percent": None},
+    "device": {"memory_mb": 1, "total_memory_mb": 2, "cpu_percent": None},
+}
 
 
 class Switch(httpx.AsyncBaseTransport):
@@ -34,6 +38,8 @@ def fixed_answers(health=HEALTH, worker=WORKER, worker_status=200):
     def answer(request):
         if request.url.path.endswith("/health"):
             return httpx.Response(200, json=health)
+        if request.url.path.endswith("/usage"):
+            return httpx.Response(200, json=USAGE)
         if not request.url.path.endswith("/worker"):
             return httpx.Response(200, json={"strategies": [], "tasks": []})
         return httpx.Response(worker_status, json=worker)

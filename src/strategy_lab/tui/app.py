@@ -19,11 +19,12 @@ from strategy_lab.tui.dashboard import Dashboard
 from strategy_lab.tui.lines import Lines
 from strategy_lab.tui.new_search import NewSearch, SearchCreated
 from strategy_lab.tui.problems import problem_text
-from strategy_lab.tui.status import Status, status_line
+from strategy_lab.tui.status import Status, status_line, usage_line
 from strategy_lab.tui.theme import THEME
 
 POLL_SECONDS = 3.0
 WIDE_COLUMNS = 110
+FULL_COLUMNS = 130
 
 
 class SlabTui(App[None]):
@@ -31,7 +32,11 @@ class SlabTui(App[None]):
     CSS_PATH = "panel.tcss"
     ENABLE_COMMAND_PALETTE = False
     AUTO_FOCUS = "#queue"
-    HORIZONTAL_BREAKPOINTS = [(0, "-narrow"), (WIDE_COLUMNS, "-wide")]
+    HORIZONTAL_BREAKPOINTS = [
+        (0, "-narrow"),
+        (WIDE_COLUMNS, "-wide"),
+        (FULL_COLUMNS, "-full"),
+    ]
     BINDINGS = [
         *(
             Binding(str(number), f"show_area('{area}')", title, show=False)
@@ -54,7 +59,9 @@ class SlabTui(App[None]):
         return self.screen_stack[0]
 
     def compose(self) -> ComposeResult:
-        yield Static(id="status")
+        with Container(id="top"):
+            yield Static(id="status")
+            yield Static(id="usage")
         with Horizontal(id="notice"):
             yield Static(id="notice-text", markup=False)
             yield Button(texts.RETRY, id="retry", compact=True)
@@ -166,6 +173,7 @@ class SlabTui(App[None]):
             if not self.strategy_labels:
                 self._keep_labels(await client.get("/strategies"))
             tasks = (await client.get("/jobs"))["tasks"]
+            usage = await self._read_usage()
         except ApiRefusal as exc:
             return Status(
                 api="ready",
@@ -184,7 +192,14 @@ class SlabTui(App[None]):
             problem=failure or restart,
             worker_failed=failure is not None,
             tasks=tasks,
+            usage=usage,
         )
+
+    async def _read_usage(self) -> dict[str, Any] | None:
+        try:
+            return await self.api_session.client.get("/usage")
+        except ApiRefusal:
+            return None
 
     def _keep_labels(self, answer: dict[str, Any]) -> None:
         items = answer["strategies"]
@@ -197,6 +212,8 @@ class SlabTui(App[None]):
         self.api_status = status
         screen = self.main_screen
         screen.query_one("#status", Static).update(status_line(status))
+        screen.query_one("#usage", Static).update(usage_line(status.usage))
+        screen.query_one("#usage").display = status.usage is not None
         screen.query_one("#notice-text", Static).update(status.problem or "")
         screen.query_one("#retry").display = status.can_retry
         screen.query_one("#notice").display = status.problem is not None
