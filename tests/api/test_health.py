@@ -35,7 +35,7 @@ def test_health_reports_code_change_on_disk(make_app, tmp_path):
     app = make_app(src_root=source)
     with TestClient(app, base_url="http://127.0.0.1") as client:
         assert client.get("/api/v1/health").json()["restart_required"] is False
-        (source / "pkg" / "module.py").write_text("value = 2\n", encoding="utf-8")
+        (source / "pkg" / "module.py").write_text("value = 20\n", encoding="utf-8")
         assert client.get("/api/v1/health").json()["restart_required"] is True
         (source / "pkg" / "module.py").write_text("value = 1\n", encoding="utf-8")
         assert client.get("/api/v1/health").json()["restart_required"] is False
@@ -63,7 +63,7 @@ def test_health_reuses_the_signature_until_files_change(
         for _ in range(3):
             assert client.get("/api/v1/health").status_code == 200
         assert len(calls) == 1
-        (source / "module.py").write_text("value = 2\n", encoding="utf-8")
+        (source / "module.py").write_text("value = 20\n", encoding="utf-8")
         assert client.get("/api/v1/health").json()["restart_required"] is True
         assert len(calls) == 2
         for _ in range(3):

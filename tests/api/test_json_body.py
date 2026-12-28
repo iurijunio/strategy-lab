@@ -135,6 +135,54 @@ def test_deeply_nested_json_is_refused_and_nothing_written(
     assert snapshot(project) == before
 
 
+@pytest.mark.parametrize(
+    "method,path,raw,field",
+    [
+        (
+            "PATCH",
+            "/api/v1/config?name=device",
+            r'{"changes": {"data_path": "a\ud800"}}',
+            "changes.data_path",
+        ),
+        (
+            "PATCH",
+            "/api/v1/config?name=search",
+            r'{"changes": {"directions": ["long", "\udfff"]}}',
+            "changes.directions.1",
+        ),
+        (
+            "PATCH",
+            "/api/v1/config?name=device",
+            r'{"changes": {"é\ud800": 1}}',
+            "changes.é\\ud800",
+        ),
+        (
+            "POST",
+            "/api/v1/searches",
+            r'{"strategy": "\ud800", "instrument": "win"}',
+            "strategy",
+        ),
+        (
+            "POST",
+            "/api/v1/searches",
+            r'{"strategy": "channel_breakout", "instrument": "win",'
+            r' "changes": {"search": {"directions": ["\ud800"]}}}',
+            "changes.search.directions.0",
+        ),
+    ],
+)
+def test_text_that_is_not_unicode_is_refused_and_nothing_written(
+    client, project, snapshot, method, path, raw, field
+):
+    before = snapshot(project)
+    response = client.request(
+        method, path, content=raw.encode("utf-8"), headers=WRITE_HEADERS
+    )
+    assert_usage_error(response)
+    assert response.json()["field"] == field
+    assert snapshot(project) == before
+
+
 def test_any_json_route_gets_strict_body(make_app):
     app = make_app()
     calls = []

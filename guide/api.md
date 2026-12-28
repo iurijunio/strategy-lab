@@ -1,6 +1,6 @@
 # API
 
-The HTTP API is the only interface of the frontend. This page covers device, configuration, search plan, search creation, worker and queue routes. For result lines, one opened line, families and attempts, see [API results](api-results.md). Candles and file routes do not exist yet.
+The HTTP API is the only interface of the frontend. This page covers device, configuration, search plan, search creation, worker and queue routes. For result lines, one opened line, families and attempts, see [API results](api-results.md). For instruments and candle files, see [API data](api-data.md). For stored candles, import, verify and operations, see [API candles](api-candles.md).
 
 ## Open the API
 
@@ -14,13 +14,13 @@ uv run slab api
 - Closing the API stops its queue watcher and never stops a running worker. A search keeps running and finishes after the API closes.
 - The OpenAPI description stays at `GET /openapi.json`, outside `/api/v1`. The `/docs`, `/redoc` and `/docs/oauth2-redirect` pages are disabled and answer `404` with `route_not_found`.
 - `host` must stay `127.0.0.1` on the PC. On the tablet, set it to `0.0.0.0` to answer the home network.
-- Automatic start with Windows is set by `slab api startup on`, `off` and `status`; there is no HTTP route for it in Block 1.
+- Automatic start with Windows is set by `slab api startup on`, `off` and `status`; there is no HTTP route for it.
 
 ## Requests, origins and headers
 
 - Everything is JSON and UTF-8. Field names and error codes are English; the frontend writes the text for the user.
 - Changing methods are `POST`, `PATCH`, `PUT` and `DELETE`. Every changing request needs `X-Slab-Client: 1`.
-- `POST` and `PATCH` need `Content-Type: application/json`. Without a body, send `{}`.
+- `POST` and `PATCH` need `Content-Type: application/json`. Without a body, send `{}`. Only the [candle file upload](api-data.md) takes raw Parquet instead.
 - `DELETE` takes no body.
 - Base URL: `http://127.0.0.1:8765/api/v1` by default. Use the port from `configs/api.json` if it differs.
 - Pages must be opened from `http://localhost` or `http://127.0.0.1` on any port. A page from `file://` or from another origin is refused with `403` and `origin_refused`.
@@ -54,7 +54,7 @@ Every error is JSON with `code`, `message` and `hint`:
 | `409` | `task_state_invalid`, `code_changed`, `device_config_busy` |
 | `500` | `internal_error`, `schema_invalid`, `schema_unsupported`, `wal_unavailable`, `sqlite_unsupported`, `data_path_unusable` |
 
-Codes in [the error code table](commands.md#error-codes) that are not listed here belong to CLI commands, server startup or later HTTP blocks. A missing `X-Slab-Client` on a changing request is `403` with `origin_refused`. A missing or wrong `Content-Type` on `POST` or `PATCH` is `400` with `usage_error`.
+Codes in [the error code table](commands.md#error-codes) that are not listed here belong to CLI commands, server startup or the routes of the other API pages. A missing `X-Slab-Client` on a changing request is `403` with `origin_refused`. A missing or wrong `Content-Type` on `POST` or `PATCH` is `400` with `usage_error`.
 
 ## Device and worker
 
@@ -229,7 +229,7 @@ A task item in `GET /api/v1/jobs`:
 
 - `request`: original request with `strategy`, `instrument` and `changes`, without `run`; `null` for searches from before this feature. Use it to prefill "Pedir de novo" or "Mudar".
 - `rounds`: list of finished or current rounds. Each item has `round_number`, `round_key`, `state` (`running`, `done` or `interrupted`), `started_at`, `finished_at`, `tests`, `find_count`, `end_reason`, `elapsed_seconds` and `summary` (object or `null`). A stored `running` round of a task that is not `running` is shown as `interrupted`. `summary` is `null` until the round finishes.
-- `families`: one item per timeframe of the search. In Block 1 every item has `state: "missing"` and `count`, `min_equal_trades`, `failure_code` and `failure_message` all `null`. Families are filled in Block 3.
+- `families`: one item per timeframe of the search. `state` is `waiting`, `queued`, `running`, `ready`, `failed` or `missing`. `count` and `min_equal_trades` have a value only in `ready`; `failure_code` and `failure_message` only in `failed`.
 
 Pause, resume and cancel answer:
 
@@ -250,7 +250,7 @@ Pause, resume and cancel answer:
 ```
 
 - All four values are `deleted`, `folder_removed` and `attempts_kept` booleans with `id` integer.
-- It refuses a running task with `409` `task_state_invalid`. It removes the recorded result folder, then its empty parent folders up to `data/searches`, without following links; non-empty folders stay. Attempt rows stay in the database. A task with damaged JSON can still be deleted.
+- It refuses a running task, or one with a family join running, with `409` `task_state_invalid`. It removes the recorded result folder, then its empty parent folders up to `data/searches`, without following links; non-empty folders stay. Attempt rows stay in the database. A task with damaged JSON can still be deleted.
 
 ## Follow a search
 

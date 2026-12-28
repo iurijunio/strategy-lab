@@ -20,7 +20,7 @@ def parse_json_body(raw: bytes) -> Any:
         raise _invalid("Request body must not start with a UTF-8 BOM.")
     _check_depth(text)
     try:
-        return strict_json_loads(text)
+        value = strict_json_loads(text)
     except DuplicateField as duplicate:
         field = _safe_field(duplicate.field)
         raise _invalid(
@@ -42,6 +42,8 @@ def parse_json_body(raw: bytes) -> Any:
         raise _invalid(
             f"JSON in the request body contains an invalid value: {exc}."
         ) from None
+    _check_text(value)
+    return value
 
 
 class JSONBodyMiddleware:
@@ -111,6 +113,31 @@ def _check_depth(text: str) -> None:
                 raise _invalid("JSON in the request body is nested too deeply.")
         elif char in "]}":
             depth -= 1
+
+
+def _check_text(value: Any, path: str = "") -> None:
+    if isinstance(value, str):
+        _require_unicode(value, path)
+        return
+    if isinstance(value, dict):
+        items = value.items()
+    elif isinstance(value, list):
+        items = enumerate(value)
+    else:
+        return
+    for key, item in items:
+        name = _safe_field(str(key))
+        item_path = f"{path}.{name}" if path else name
+        _require_unicode(str(key), item_path)
+        _check_text(item, item_path)
+
+
+def _require_unicode(text: str, path: str) -> None:
+    if _safe_field(text) != text:
+        raise _invalid(
+            f"Field '{path}' contains text that is not valid Unicode.",
+            path or None,
+        )
 
 
 def _safe_field(text: str) -> str:

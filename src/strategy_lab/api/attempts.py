@@ -47,7 +47,6 @@ def _parse_query(items):
 def _selector(value, name):
     if value is None:
         return None
-    value = valid_text(value, name)
     if not value.strip():
         raise usage_error(name, f"Field '{name}' must not be empty.")
     return value
