@@ -51,6 +51,7 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab api startup on` | turns on starting the API when the user logs on to Windows |
 | `slab api startup off` | turns off starting the API when the user logs on to Windows |
 | `slab api startup status` | shows whether the API starts with Windows and the stored command |
+| `slab tui` | opens the terminal panel, which talks only to the API |
 
 ## Config
 
@@ -241,6 +242,12 @@ The API base path is `/api/v1`; the OpenAPI description stays at `/openapi.json`
 ```
 
 When the API runs without a window, its output and startup errors go to `data_path/api.log`. While no other process holds the log, it rotates at about 1 MB to `data_path/api.log.1`, replacing the previous backup. Requests are not logged; `access_log` stays off. If another process holds the log and rotation fails, the API keeps appending without losing lines and the file can grow until rotation succeeds. If the project folder is missing, run `slab api` in a terminal to see the error. If the data folder is unusable before the log opens, nothing is recorded; run `slab doctor` to see `data_path_unusable`. On systems other than Windows, all three actions fail with `startup_unsupported`.
+
+## Terminal panel
+
+`slab tui` opens a panel in the terminal, with texts in Portuguese. It talks only to the HTTP API, at the address in the `api` configuration. If the API is closed, the panel starts it without another window and closes it on exit; an API that was already open stays open. Closing the panel never stops a running search. When the API does not open, the panel shows the reason and a button to try again.
+
+Use the keys in the footer or the mouse. It needs an interactive terminal: with redirected input or output it fails with `usage_error`. On Windows, use Windows Terminal.
 
 ## Error codes
 

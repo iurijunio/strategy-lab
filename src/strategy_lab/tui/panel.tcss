@@ -1,0 +1,53 @@
+#status {
+    height: auto;
+    padding: 0 1;
+    background: $panel;
+}
+
+#notice {
+    height: auto;
+    padding: 0 1;
+    border: round $warning;
+    display: none;
+}
+
+#notice-text {
+    width: 1fr;
+    height: auto;
+    color: $warning;
+}
+
+#body {
+    height: 1fr;
+    layout: horizontal;
+}
+
+#menu {
+    width: 20;
+    height: 100%;
+    border: round $panel;
+    background: $background;
+}
+
+#areas {
+    width: 1fr;
+    height: 1fr;
+}
+
+.area {
+    border: round $panel;
+    padding: 0 1;
+}
+
+#menu:focus, .area:focus-within {
+    border: round $primary;
+}
+
+Screen.-narrow #body {
+    layout: vertical;
+}
+
+Screen.-narrow #menu {
+    width: 100%;
+    height: auto;
+}

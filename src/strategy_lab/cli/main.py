@@ -13,6 +13,7 @@ from strategy_lab.cli.doctor_command import run_doctor
 from strategy_lab.cli.jobs_command import run_jobs
 from strategy_lab.cli.parser import _UsageError, build_parser
 from strategy_lab.cli.search_command import run_search
+from strategy_lab.cli.tui_command import run_tui_command
 from strategy_lab.cli.worker_command import run_worker_command
 from strategy_lab.config.paths import project_root
 from strategy_lab.errors import SlabError
@@ -51,6 +52,7 @@ def _build_parser() -> ArgumentParser:
             "attempts": run_attempts,
             "worker": run_worker_command,
             "api": run_api_command,
+            "tui": run_tui_command,
         }
     )
 
