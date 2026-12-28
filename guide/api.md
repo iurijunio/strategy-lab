@@ -121,11 +121,11 @@ Worker state has three fields:
 
 | Route | Answer |
 |---|---|
-| `GET /api/v1/strategies` | `{"strategies": [{"name", "instruments", "parameters"}]}` |
+| `GET /api/v1/strategies` | `{"strategies": [{"name", "label", "instruments", "parameters", "parameter_labels"}]}` |
 | `POST /api/v1/searches/plan` | search plan; writes nothing |
 | `POST /api/v1/searches` | creates a queued task |
 
-- `GET /api/v1/strategies`: `instruments` is the sorted list of assets with ready ranges; `parameters` is the list of parameter names in declared order. A strategy with broken configuration stays in the list with `instruments: []` and an `error` code; `error` is absent on healthy strategies. Other strategies stay listed.
+- `GET /api/v1/strategies`: `instruments` is the sorted list of assets with ready ranges; `parameters` is the list of parameter names in declared order. `label` is the strategy name to show on a screen, and `parameter_labels` maps each parameter name to its label; labels are in Portuguese. A strategy with broken configuration stays in the list with `instruments: []` and an `error` code; `error` is absent on healthy strategies. Other strategies stay listed.
 - `POST /api/v1/searches/plan` and `POST /api/v1/searches` take:
 
 ```json

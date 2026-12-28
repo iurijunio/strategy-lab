@@ -33,8 +33,10 @@ class SearchRequest(BaseModel):
 
 class StrategyItem(BaseModel):
     name: str
+    label: str
     instruments: list[str]
     parameters: list[str]
+    parameter_labels: dict[str, str]
     error: str | None = None
 
 

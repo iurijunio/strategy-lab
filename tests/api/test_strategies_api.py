@@ -8,8 +8,10 @@ from trading_core.contracts.strategy import StrategyDeclaration
 TOP_FIELDS = {"strategies": list}
 STRATEGY_FIELDS = {
     "name": str,
+    "label": str,
     "instruments": list,
     "parameters": list,
+    "parameter_labels": dict,
 }
 
 
@@ -37,9 +39,16 @@ def test_strategies_fields_and_types(client):
         assert type(item[name]) is expected
     assert item == {
         "name": "channel_breakout",
+        "label": "Rompimento de canal",
         "instruments": ["win"],
         "parameters": ["channel_period", "offset_ticks", "min_width_points"],
+        "parameter_labels": {
+            "channel_period": "Período do canal",
+            "offset_ticks": "Folga do rompimento (ticks)",
+            "min_width_points": "Amplitude mínima do canal (pontos)",
+        },
     }
+    assert list(item["parameter_labels"]) == item["parameters"]
 
 
 def test_strategies_lists_instruments_with_ready_ranges_sorted(client, project):
@@ -111,6 +120,9 @@ def test_broken_user_file_is_reported_without_hiding_other_strategies(
         "min_width_points",
     ]
     assert broken["error"] == "config_invalid_json"
+    assert broken["label"] == "Rompimento de canal"
+    assert list(broken["parameter_labels"]) == broken["parameters"]
+    assert strategies["second_probe"]["label"] == "Second probe"
     assert strategies["second_probe"]["instruments"] == ["win"]
     assert "error" not in strategies["second_probe"]
 

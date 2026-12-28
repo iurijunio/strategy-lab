@@ -32,8 +32,12 @@ def _strategy_items(root: Path) -> list[dict[str, Any]]:
     for declaration in strategy_registry.list_declarations():
         item: dict[str, Any] = {
             "name": declaration.name,
+            "label": declaration.label,
             "instruments": [],
             "parameters": [param.name for param in declaration.params],
+            "parameter_labels": {
+                param.name: param.label for param in declaration.params
+            },
         }
         try:
             loaded = load_config(root, f"strategies/{declaration.name}")
