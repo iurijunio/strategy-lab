@@ -179,6 +179,12 @@ class QueueWatcher:
         )
 
     def _finish_own_locked(self) -> bool:
+        ended_with_worker_running = getattr(
+            self._own, "ended_with_worker_running", None
+        )
+        if ended_with_worker_running is not None and ended_with_worker_running():
+            self._clear_own_locked()
+            return True
         progress = (
             self._snapshot_progress_locked()
             or self._own_started

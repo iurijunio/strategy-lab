@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import os
 import sys
 import threading
 import time
@@ -20,6 +21,10 @@ from strategy_lab.jobs.state.worker_lock import (
     remove_interrupted_round_leftovers,
     worker_session,
 )
+from strategy_lab.jobs.state.worker_process import (
+    WORKER_RENEW_ENV,
+    start_worker,
+)
 from strategy_lab.jobs.worker.answer import (
     build_answer,
     merge_runtimes,
@@ -30,7 +35,7 @@ from strategy_lab.jobs.worker.context import WorkerContext
 from strategy_lab.jobs.worker.files import directory_size
 from strategy_lab.jobs.worker.joins import JoinRunner
 from strategy_lab.jobs.worker.memory import memory_error, over_memory_limit
-from strategy_lab.jobs.worker.runner import run_task
+from strategy_lab.jobs.worker.runner import Renewal, run_task
 from strategy_lab.jobs.worker.runtime import TaskRuntime
 from strategy_lab.platform import hardware
 from strategy_lab.platform.data_path import prepare_data_path, resolve_data_path
@@ -80,9 +85,11 @@ def run_worker(
             resolve_data_path(root.absolute(), device.data_path)
         )
         current_signature = code_signature() if signature is None else signature
+        renewal = Renewal() if os.environ.get(WORKER_RENEW_ENV) == "1" else None
         runtimes: dict[int, TaskRuntime] = {}
         recovered: list[dict[str, Any]] = []
         first_pass = True
+        renew = False
         while True:
             try:
                 with worker_session(data_path) as recovered_ids:
@@ -98,6 +105,7 @@ def run_worker(
                         current_signature,
                         stream,
                         width,
+                        renewal,
                     )
                     merge_runtimes(runtimes, pass_runtimes)
             except SlabError as exc:
@@ -105,12 +113,20 @@ def run_worker(
                     raise
                 break
             first_pass = False
+            if renewal is not None and renewal.active():
+                renew = True
+                break
             if (
                 next_queued_task(data_path) is None
                 and next_queued_join(data_path) is None
             ):
                 break
         answer = build_answer(data_path, runtimes)
+        if renew and (
+            next_queued_task(data_path) is not None
+            or next_queued_join(data_path) is not None
+        ):
+            start_worker(root)
         answer["recovered"] = recovered
         return answer
     except KeyboardInterrupt:
@@ -122,6 +138,10 @@ def run_worker(
         raise
 
 
+def _renewing(renewal: Renewal | None) -> bool:
+    return renewal is not None and renewal.active()
+
+
 def _run_loop(
     root: Path,
     data_path: Path,
@@ -129,6 +149,7 @@ def _run_loop(
     signature: str,
     stream: TextIO | None,
     width: int | None,
+    renewal: Renewal | None = None,
 ) -> dict[int, TaskRuntime]:
     terminal = TerminalScreen(sys.stderr if stream is None else stream)
     columns = int(width) if width is not None else terminal.width
@@ -158,6 +179,7 @@ def _run_loop(
         shutdown=shutdown,
         on_change=on_change,
         prepare_lock=threading.Lock(),
+        renewal=renewal,
     )
     joins = JoinRunner(context, cores, max_memory)
 
@@ -192,7 +214,7 @@ def _run_loop(
                 if over_memory_limit(max_memory, memory_bytes):
                     redraw()
                     raise memory_error(max_memory, memory_bytes)
-            if not joins.active():
+            if not joins.active() and not _renewing(renewal):
                 next_join = next_queued_join(data_path)
                 if next_join is not None:
                     memory_bytes = hardware.process_memory_bytes()
@@ -202,7 +224,7 @@ def _run_loop(
                             dirty.set()
                     else:
                         joins.start(next_join)
-            while True:
+            while not _renewing(renewal):
                 with lock:
                     if len(threads) >= max_jobs:
                         break
@@ -257,9 +279,14 @@ def _run_loop(
                 still_running = bool(threads)
             if (
                 not still_running
-                and next_queued_task(data_path) is None
                 and not joins.active()
-                and next_queued_join(data_path) is None
+                and (
+                    _renewing(renewal)
+                    or (
+                        next_queued_task(data_path) is None
+                        and next_queued_join(data_path) is None
+                    )
+                )
             ):
                 break
             time.sleep(POLL_SECONDS)

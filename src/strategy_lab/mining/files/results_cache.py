@@ -10,10 +10,11 @@ from strategy_lab.mining.files.results_reader import configure_results_connectio
 from strategy_lab.mining.files.results_sql import load_round_into_results
 from strategy_lab.mining.files.round_files import round_paths
 from strategy_lab.platform.links import is_link
-from trading_core.candles.duckdb_session import open_memory
+from trading_core.candles.duckdb_session import open_file
 
-MAX_CACHED_SEARCHES = 4
+MAX_CACHED_SEARCHES = 2
 MAX_CACHED_LINES = 200_000
+CACHE_MEMORY_LIMIT = "64MB"
 _LOCK = threading.RLock()
 _ENTRIES: OrderedDict[tuple[str, int, str], "_Entry"] = OrderedDict()
 
@@ -38,10 +39,17 @@ class _Entry:
 
 def _new_entry() -> _Entry:
     temp = tempfile.TemporaryDirectory(prefix="slab-duckdb-")
+    connection = None
     try:
-        connection = open_memory(temp.name)
-        configure_results_connection(connection)
+        database = Path(temp.name) / "results.duckdb"
+        connection = open_file(database, temp.name)
+        configure_results_connection(connection, memory_limit=CACHE_MEMORY_LIMIT)
     except BaseException:
+        if connection is not None:
+            try:
+                connection.close()
+            except Exception:
+                pass
         temp.cleanup()
         raise
     return _Entry(temp=temp, connection=connection)

@@ -142,6 +142,27 @@ def next_queued_task(data_path: Path) -> Task | None:
     return None if row is None else row_to_task(row)
 
 
+def requeue_running(
+    data_path: Path, task_id: int, *, now: str | None = None
+) -> str | None:
+    timestamp = now or now_iso()
+    with open_database(data_path) as connection:
+        with write_transaction(connection) as transaction:
+            row = transaction.execute(
+                "UPDATE tasks SET "
+                "state = CASE "
+                "WHEN pending_request = 'cancel' THEN 'cancelled' "
+                "WHEN pending_request = 'pause' THEN 'paused' "
+                "ELSE 'queued' END, "
+                "finished_at = CASE WHEN pending_request = 'cancel' THEN ? ELSE NULL END, "
+                "failure_code = NULL, failure_message = NULL, pending_request = NULL "
+                "WHERE id = ? AND state = 'running' "
+                "RETURNING state",
+                (timestamp, task_id),
+            ).fetchone()
+    return None if row is None else str(row[0])
+
+
 def change_state(
     data_path: Path,
     task_id: int,

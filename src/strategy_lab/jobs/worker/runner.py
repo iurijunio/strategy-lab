@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
+import threading
 import time
 
 from strategy_lab.errors import SlabError
@@ -29,14 +30,33 @@ from strategy_lab.storage.queue.rounds import (
     start_round,
     update_round_progress,
 )
-from strategy_lab.storage.queue.tasks import get_task
+from strategy_lab.storage.queue.tasks import get_task, requeue_running
 from trading_core.instruments.clock import local_day
 
 PROGRESS_INTERVAL_SECONDS = 0.5
+ROUNDS_BEFORE_RENEWAL = 5
 
 
 class TaskPaused(Exception):
     pass
+
+
+class Renewal:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._finished = 0
+        self._active = False
+
+    def active(self) -> bool:
+        with self._lock:
+            return self._active
+
+    def round_finished(self) -> bool:
+        with self._lock:
+            self._finished += 1
+            if self._finished >= ROUNDS_BEFORE_RENEWAL:
+                self._active = True
+            return self._active
 
 
 class _Checks:
@@ -289,6 +309,13 @@ def _run_rounds(
             find_count=line.find_count,
         )
         context.on_change()
+        renewal = context.renewal
+        if renewal is not None and renewal.round_finished():
+            if any(
+                later not in existing for later in range(number + 1, len(rounds) + 1)
+            ):
+                requeue_running(context.data_path, task.id)
+                return
     complete_task(context.data_path, task.id)
 
 

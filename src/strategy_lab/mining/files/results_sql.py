@@ -34,7 +34,7 @@ ROUND_CODES = frozenset(
 )
 PREFIXED_CODES = ROUND_CODES | {"query_memory_limit"}
 CREATE_TABLE_SQL = """
-CREATE TEMP TABLE results (
+CREATE TABLE results (
     round_number INTEGER,
     round_key VARCHAR,
     line_index BIGINT,
