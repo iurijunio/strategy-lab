@@ -16,7 +16,7 @@ from strategy_lab.jobs.state.control import (
     pause_task,
 )
 from strategy_lab.jobs.worker.context import WorkerContext
-from strategy_lab.jobs.worker.memory import memory_error
+from strategy_lab.jobs.worker.memory import memory_error, release_memory
 from strategy_lab.jobs.worker.runtime import TaskRuntime
 from strategy_lab.mining.evaluation.prepared import prepare_round
 from strategy_lab.mining.evaluation.signal_cache import SignalCache
@@ -309,6 +309,7 @@ def _run_rounds(
             find_count=line.find_count,
         )
         context.on_change()
+        release_memory()
         renewal = context.renewal
         if renewal is not None and renewal.round_finished():
             if any(

@@ -34,7 +34,11 @@ from strategy_lab.jobs.worker.candles import CandlePool
 from strategy_lab.jobs.worker.context import WorkerContext
 from strategy_lab.jobs.worker.files import directory_size
 from strategy_lab.jobs.worker.joins import JoinRunner
-from strategy_lab.jobs.worker.memory import memory_error, over_memory_limit
+from strategy_lab.jobs.worker.memory import (
+    memory_error,
+    over_memory_limit,
+    release_memory,
+)
 from strategy_lab.jobs.worker.runner import Renewal, run_task
 from strategy_lab.jobs.worker.runtime import TaskRuntime
 from strategy_lab.platform import hardware
@@ -181,7 +185,13 @@ def _run_loop(
         prepare_lock=threading.Lock(),
         renewal=renewal,
     )
-    joins = JoinRunner(context, cores, max_memory)
+    def release_after_join() -> None:
+        with lock:
+            busy = any(thread.is_alive() for thread in threads.values())
+        if not busy:
+            release_memory()
+
+    joins = JoinRunner(context, cores, max_memory, release_after_join)
 
     def redraw() -> None:
         with lock:

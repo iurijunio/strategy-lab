@@ -281,3 +281,23 @@ def test_prefix_filter_matches_naive_grouping(limit):
     result = form_families("M5", lines, keys, limit)
     got = [item["line_ids"] for item in result]
     assert got == naive_form("M5", lines, keys, limit)
+
+
+@pytest.mark.parametrize(
+    "left,right",
+    [
+        ([], []),
+        ([], [1, 2, 3]),
+        ([1, 2, 3], []),
+        ([1, 3, 5], [2, 4, 6]),
+        ([1, 2, 3, 4, 5], [3, 5, 7]),
+        ([10, 20], [10, 20, 30, 40, 50]),
+        ([1, 2, 3], [1, 2, 3]),
+    ],
+)
+def test_overlap_matches_python_sets(left, right):
+    from strategy_lab.mining.families.grouping import _overlap
+
+    a = np.asarray(left, dtype=np.int64)
+    b = np.asarray(right, dtype=np.int64)
+    assert _overlap(a, b) == len(set(left) & set(right))

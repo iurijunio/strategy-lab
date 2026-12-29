@@ -1,3 +1,5 @@
+import gc
+
 from strategy_lab.errors import SlabError
 from strategy_lab.platform import hardware
 
@@ -20,3 +22,12 @@ def memory_error(max_memory_mb: int, memory_bytes: int) -> SlabError:
         f"Process memory {used:.1f} MB exceeds max_memory_mb {max_memory_mb} MB.",
         "Raise max_memory_mb in configs/device.json, or use fewer running tasks.",
     )
+
+
+def release_memory() -> bool:
+    gc.collect()
+    try:
+        hardware.trim_process_memory()
+    except Exception:
+        return False
+    return True
