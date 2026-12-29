@@ -241,7 +241,9 @@ def test_refused_action_shows_the_reason(queue):
         await pilot.press("r")
         await wait_until(pilot, lambda: len(app._notifications) == 1)
         message = next(iter(app._notifications)).message
-        assert message == texts.ERRORS["task_state_invalid"]
+        assert message == texts.ACTION_FAILED.format(
+            id=1, problem=texts.ERRORS["task_state_invalid"]
+        )
         assert app.is_running
 
     run_panel(app, scenario)

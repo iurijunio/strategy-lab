@@ -66,10 +66,19 @@ class NewSearch(VerticalScroll):
         if not self._strategies:
             self._asking = True
             self.load_choices()
-        elif not form.display:
+        elif self._blank() or not form.display:
             self._choice_changed()
         elif self._planned is None:
             self._form_changed()
+
+    def _blank(self) -> bool:
+        return any(select.is_blank() for select in self.query(Select))
+
+    def _ready(self) -> bool:
+        strategy, instrument = self._strategies.get(self._strategy), self._instrument
+        if self._blank() or strategy is None:
+            return False
+        return instrument in strategy["instruments"] and instrument in self._ranges
 
     @property
     def _strategy(self) -> str:
@@ -112,7 +121,10 @@ class NewSearch(VerticalScroll):
 
     @on(Select.Changed)
     def _choice_changed(self) -> None:
-        if any(select.is_blank() for select in self.query(Select)):
+        if self._blank():
+            self.workers.cancel_group(self, "plan")
+            self.workers.cancel_group(self, "form")
+            self.query_one("#form").display = False
             self._block("")
             return
         self.load_form(self._strategy, self._instrument)
@@ -163,6 +175,9 @@ class NewSearch(VerticalScroll):
     def _form_changed(self) -> None:
         if not self.query_one("#form").display:
             return
+        if not self._ready():
+            self._block("")
+            return
         self.query_one(RangeTable).show_timeframes(self._marked("timeframes"))
         self._block(texts.PLANNING)
         self.make_plan()
@@ -194,6 +209,8 @@ class NewSearch(VerticalScroll):
     @work(exclusive=True, group="plan")
     async def make_plan(self) -> None:
         await asyncio.sleep(PLAN_DELAY)
+        if not self._ready() or not self.query_one("#form").display:
+            return
         body = self._body()
         try:
             plan = await self.app.api_session.client.post(
@@ -209,11 +226,16 @@ class NewSearch(VerticalScroll):
 
     @on(Button.Pressed, "#start, #store")
     def _create_pressed(self, event: Button.Pressed) -> None:
-        if self._planned is not None:
-            body = {**self._planned, "run": event.button.id == "start"}
-            self._block(texts.CREATING)
-            self._lock(True)
-            self.create_search(body)
+        planned = self._planned
+        current = (self._strategy, self._instrument)
+        if planned is None or not self._ready():
+            return
+        if (planned["strategy"], planned["instrument"]) != current:
+            return
+        body = {**planned, "run": event.button.id == "start"}
+        self._block(texts.CREATING)
+        self._lock(True)
+        self.create_search(body)
 
     @work(group="create")
     async def create_search(self, body: dict[str, Any]) -> None:

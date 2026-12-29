@@ -200,6 +200,30 @@ def test_instrument_without_ranges_blocks_the_start(panel):
     run_panel(app, scenario)
 
 
+def test_blank_instrument_blocks_the_plan_without_crashing(panel):
+    _, _, app = panel
+
+    async def scenario(pilot):
+        await open_form(pilot)
+        app.query_one("#instrument", Select).value = Select.NULL
+        await pilot.pause(0.1)
+        await pilot.press("1")
+        await pilot.press("2")
+        await pilot.pause(0.2)
+        assert app.is_running
+        assert not app.query_one("#form").display
+        assert shown(app, "#search-problem") == ""
+        assert not planned(app)
+        await pilot.press("enter")
+        await pilot.pause(0.2)
+        assert not table_rows(app, "#queue")
+        app.query_one("#instrument", Select).value = INSTRUMENT
+        await wait_until(pilot, lambda: planned(app))
+        assert app.query_one("#form").display
+
+    run_panel(app, scenario)
+
+
 def test_new_strategy_appears_with_its_parameters(panel, monkeypatch):
     project, _, app = panel
     real = strategy_registry.get_declaration(STRATEGY_NAME)

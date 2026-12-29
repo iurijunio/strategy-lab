@@ -23,12 +23,14 @@ class ApiRefusal(Exception):
         message: str,
         hint: str = "",
         field: str | None = None,
+        details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.hint = hint
         self.field = field
+        self.details = details or {}
 
 
 class ApiClient:
@@ -92,4 +94,11 @@ def _read_answer(response: httpx.Response) -> dict[str, Any]:
     code, message = answer.get("code"), answer.get("message")
     if not isinstance(code, str) or not isinstance(message, str):
         raise ApiUnexpected(f"unknown answer with status {response.status_code}")
-    raise ApiRefusal(code, message, answer.get("hint") or "", answer.get("field"))
+    details = {
+        key: value
+        for key, value in answer.items()
+        if key not in {"code", "message", "hint", "field", "file", "line"}
+    }
+    raise ApiRefusal(
+        code, message, answer.get("hint") or "", answer.get("field"), details
+    )

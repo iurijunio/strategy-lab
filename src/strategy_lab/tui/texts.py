@@ -71,12 +71,17 @@ ACTIONS = {
     "delete": "Excluir",
 }
 ACTION_RUNNING = {
-    "start": "Iniciando...",
-    "pause": "Pausando...",
-    "resume": "Retomando...",
-    "cancel": "Cancelando...",
-    "delete": "Excluindo...",
+    "start": "Iniciando a busca #{id}...",
+    "pause": "Pausando a busca #{id}...",
+    "resume": "Retomando a busca #{id}...",
+    "cancel": "Cancelando a busca #{id}...",
+    "delete": "Excluindo a busca #{id}...",
 }
+ACTION_FAILED = "#{id}: {problem}"
+JOIN_RUNNING = (
+    "Não excluída: a busca estava agrupando as famílias. "
+    "Tente de novo em alguns minutos."
+)
 PAUSE_WAITS = "A busca pausa no fim da rodada atual."
 QUESTIONS = {
     "cancel": "Cancelar a busca #{id}?",

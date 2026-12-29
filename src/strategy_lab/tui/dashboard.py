@@ -46,6 +46,7 @@ class Dashboard(VerticalScroll):
         self._best: dict[str, dict[str, Any]] = {}
         self._busy = False
         self._allowed: list[bool | None] = []
+        self._action_problem: Text | str = ""
 
     def compose(self) -> ComposeResult:
         with Vertical(id="task-frame", classes="frame") as frame:
@@ -123,6 +124,7 @@ class Dashboard(VerticalScroll):
         if key == self._selected:
             return
         self._selected = key
+        self._action_problem = ""
         self._loaded_rounds = None
         self.workers.cancel_group(self, "task")
         self.workers.cancel_group(self, "best")
@@ -176,16 +178,20 @@ class Dashboard(VerticalScroll):
         self._busy = True
         try:
             question = texts.QUESTIONS.get(name)
-            if question and not await self.app.push_screen_wait(
-                Confirm(question.format(id=key))
-            ):
+            confirm = Confirm(question.format(id=key)) if question else None
+            if confirm and not await self.app.push_screen_wait(confirm):
                 return
+            self._set_action_problem("")
             frame = self.query_one("#queue-frame")
-            frame.border_subtitle = texts.ACTION_RUNNING[name]
+            frame.border_subtitle = texts.ACTION_RUNNING[name].format(id=key)
             try:
                 await self._send(name, key)
             except Exception as exc:
-                self.app.notify(problem_text(exc), severity="error", markup=False)
+                problem = problem_text(exc)
+                if self._selected == key:
+                    self._set_action_problem(problem)
+                notice = texts.ACTION_FAILED.format(id=key, problem=problem)
+                self.app.notify(notice, severity="error", markup=False)
             finally:
                 frame.border_subtitle = ""
             await self.app.refresh_status()
@@ -210,11 +216,15 @@ class Dashboard(VerticalScroll):
             problem = Text(problem_text(error), style=theme.LOSS)
             self.query_one("#task-frame").border_subtitle = problem
 
+    def _set_action_problem(self, problem: str) -> None:
+        self._action_problem = Text(problem, style=theme.LOSS) if problem else ""
+        self.query_one("#task-frame").border_subtitle = self._action_problem
+
     def _show_task(self, task: dict[str, Any] | None) -> None:
         labels = self.app.strategy_labels
         content = Text(texts.NO_SELECTION) if task is None else _summary(task, labels)
         self.query_one("#task", Static).update(content)
-        self.query_one("#task-frame").border_subtitle = ""
+        self.query_one("#task-frame").border_subtitle = self._action_problem
         bar = self.query_one("#tests", ProgressBar)
         total = task["max_tests_per_round"] if task else None
         tests = task["current_tests"] if task else None
