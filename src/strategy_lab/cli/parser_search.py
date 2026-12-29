@@ -51,9 +51,6 @@ def add_search_commands(search, handlers: dict[str, Callable]) -> None:
     results.add_argument(
         "--page-size", dest="page_size", type=int, default=20, help="Lines per page."
     )
-    results.add_argument(
-        "--text", action="store_true", help="Print a table for people instead of JSON."
-    )
     results.set_defaults(handler=handler)
     export = actions.add_parser(
         "export",
@@ -99,11 +96,6 @@ def add_jobs_commands(jobs, handlers: dict[str, Callable]) -> None:
         parser = actions.add_parser(name, help=help_text, description=description)
         if name == "show":
             parser.add_argument("task", type=int, help="Task id.")
-        parser.add_argument(
-            "--text",
-            action="store_true",
-            help="Print a table for people instead of JSON.",
-        )
         parser.set_defaults(handler=handler)
     for name, help_text, description in (
         (

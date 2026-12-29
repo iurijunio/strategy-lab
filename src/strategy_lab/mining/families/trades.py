@@ -295,7 +295,7 @@ def recompute_lines(
     _check(stop_check)
     if not remaining[1:]:
         return results
-    workers = max(1, int(cores))
+    workers = max(1, min(int(cores), 4))
     if workers == 1:
         for line in remaining[1:]:
             _check(stop_check)

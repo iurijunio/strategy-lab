@@ -2,6 +2,7 @@ from fractions import Fraction
 import math
 
 import numpy as np
+from numba import njit
 
 from strategy_lab.mining.files.line_ids import parse_line_id
 from strategy_lab.mining.files.results_options import WEEKDAYS
@@ -39,7 +40,13 @@ def _normalize_keys(raw):
         raise ValueError("trade keys must be a one-dimensional integer array")
     if keys.size and int(keys.min()) < 0:
         raise ValueError("trade keys must not be negative")
-    return np.unique(keys)
+    if (
+        keys.dtype.kind == "u"
+        and keys.size
+        and int(keys.max()) > np.iinfo(np.int64).max
+    ):
+        raise ValueError("trade keys are too large")
+    return np.unique(keys).astype(np.int64, copy=False)
 
 
 def _prefix(keys, rank, numerator, denominator):
@@ -54,14 +61,31 @@ def _prefix(keys, rank, numerator, denominator):
     return keys[positions]
 
 
+@njit(nogil=True)
+def _overlap_kernel(left, right):
+    i = 0
+    j = 0
+    equal = 0
+    n = left.shape[0]
+    m = right.shape[0]
+    while i < n and j < m:
+        a = left[i]
+        b = right[j]
+        if a == b:
+            equal += 1
+            i += 1
+            j += 1
+        elif a < b:
+            i += 1
+        else:
+            j += 1
+    return equal
+
+
 def _overlap(left, right):
     if left.size == 0 or right.size == 0:
         return 0
-    if left.size > right.size:
-        left, right = right, left
-    positions = np.searchsorted(right, left)
-    clipped = np.minimum(positions, right.size - 1)
-    return int(np.count_nonzero((positions < right.size) & (right[clipped] == left)))
+    return int(_overlap_kernel(left, right))
 
 
 def _matches(left, right, numerator, denominator):

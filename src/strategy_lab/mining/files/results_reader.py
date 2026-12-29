@@ -38,10 +38,12 @@ RESULT_COLUMNS = (
 RESULT_SELECT = ", ".join(RESULT_COLUMNS)
 
 
-def configure_results_connection(connection):
+def configure_results_connection(
+    connection, *, memory_limit: str = DUCKDB_MEMORY_LIMIT
+):
     connection.execute("SET threads = 1")
     connection.execute("SET preserve_insertion_order = true")
-    connection.execute(f"SET memory_limit = '{DUCKDB_MEMORY_LIMIT}'")
+    connection.execute(f"SET memory_limit = '{memory_limit}'")
     connection.execute(CREATE_TABLE_SQL)
     return connection
 

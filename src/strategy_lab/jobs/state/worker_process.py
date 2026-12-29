@@ -19,6 +19,7 @@ from strategy_lab.platform.data_path import prepare_data_path, resolve_data_path
 WORKER_LOG_NAME = "worker.log"
 WORKER_LOG_BACKUP_NAME = "worker.log.1"
 WORKER_LOG_LIMIT_BYTES = LOG_LIMIT_BYTES
+WORKER_RENEW_ENV = "SLAB_WORKER_RENEW"
 WORKER_START_FAILED_HINT = (
     "Check that the project folder and data folder are writable and the Python"
     " environment can start the worker."
@@ -86,6 +87,13 @@ class WorkerProcess:
     def is_alive(self) -> bool:
         return self.process.poll() is None
 
+    def ended_with_worker_running(self) -> bool:
+        returncode = self.process.poll()
+        if returncode is None or returncode == 0:
+            return False
+        payload = _own_payload(self.log_path, self.token)
+        return payload is not None and payload.get("code") == "worker_running"
+
     def exit_result(self) -> dict[str, str] | None:
         returncode = self.process.poll()
         if returncode is None or returncode == 0:
@@ -121,9 +129,12 @@ def start_worker(root: Path) -> WorkerProcess:
         log_path = _rotate_log(data_path)
         token = secrets.token_hex(16)
         with open(log_path, "ab") as log_file:
+            environment = os.environ.copy()
+            environment[WORKER_RENEW_ENV] = "1"
             process = subprocess.Popen(
                 _command(root_path, log_path, token),
                 cwd=str(root_path),
+                env=environment,
                 stdin=subprocess.DEVNULL,
                 stdout=log_file,
                 stderr=log_file,

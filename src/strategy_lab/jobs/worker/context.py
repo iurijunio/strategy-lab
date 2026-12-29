@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 import threading
-from typing import Callable
+from typing import Any, Callable
 
 from strategy_lab.jobs.worker.candles import CandlePool
 
@@ -19,3 +19,4 @@ class WorkerContext:
     shutdown: threading.Event
     on_change: Callable[[], None]
     prepare_lock: threading.Lock
+    renewal: Any = None

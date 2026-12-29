@@ -12,8 +12,9 @@ from strategy_lab.storage.queue.family_joins import (
 
 
 class JoinRunner:
-    def __init__(self, context, cores: int, max_memory_mb: int):
+    def __init__(self, context, cores: int, max_memory_mb: int, on_finish=None):
         self.context = context
+        self.on_finish = on_finish
         self.cores = cores
         self.max_memory_mb = max_memory_mb
         self._lock = threading.Lock()
@@ -118,6 +119,8 @@ class JoinRunner:
             message = str(exc) or type(exc).__name__
             self._fail(join, "internal_error", message)
         finally:
+            if self.on_finish is not None:
+                self.on_finish()
             self.context.on_change()
 
     def _fail(self, join, code: str, message: str) -> None:

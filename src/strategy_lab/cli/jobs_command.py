@@ -3,12 +3,6 @@ from argparse import Namespace
 from pathlib import Path
 from typing import Any
 
-from strategy_lab.cli.text import (
-    render_jobs_list_text,
-    render_jobs_show_text,
-    terminal_width,
-    write_text,
-)
 from strategy_lab.jobs.manage.control import (
     cancel_job,
     pause_job,
@@ -20,20 +14,12 @@ from strategy_lab.jobs.manage.view import list_jobs, show_job
 from strategy_lab.errors import SlabError
 
 
-def run_jobs(args: Namespace, root: Path) -> dict[str, Any] | None:
+def run_jobs(args: Namespace, root: Path) -> dict[str, Any]:
     action = args.jobs_command
     if action == "list":
-        payload = list_jobs(root)
-        if getattr(args, "text", False):
-            write_text(sys.stdout, render_jobs_list_text(payload, terminal_width()))
-            return None
-        return payload
+        return list_jobs(root)
     if action == "show":
-        payload = show_job(root, args.task)
-        if getattr(args, "text", False):
-            write_text(sys.stdout, render_jobs_show_text(payload, terminal_width()))
-            return None
-        return payload
+        return show_job(root, args.task)
     if action == "pause":
         return pause_job(root, args.task)
     if action == "resume":
@@ -45,7 +31,7 @@ def run_jobs(args: Namespace, root: Path) -> dict[str, Any] | None:
             root,
             args.task,
             timeout=args.timeout,
-            on_notice=lambda message: write_text(sys.stderr, message + "\n"),
+            on_notice=lambda message: sys.stderr.write(message + "\n"),
         )
     if action == "delete":
         return delete_job(root, args.task)

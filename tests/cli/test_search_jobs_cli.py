@@ -1,4 +1,3 @@
-import csv
 import json
 import sys
 from pathlib import Path
@@ -15,17 +14,7 @@ from job_support import (
 )
 
 from strategy_lab.jobs.worker.loop import run_worker
-from strategy_lab.storage.database import (
-    open_database,
-    write_transaction,
-)
 from strategy_lab.storage.queue.attempts import list_attempts
-from strategy_lab.storage.queue.rounds import (
-    list_rounds,
-    record_round_result,
-    start_round,
-    update_round_progress,
-)
 from strategy_lab.storage.queue.tasks import (
     change_state,
     create_task,
@@ -80,7 +69,7 @@ def test_search_start_and_errors_are_json(run, tmp_path):
     assert json.loads(err)["code"] == "task_not_found"
 
 
-def test_results_and_export_json_errors_and_text(run, tmp_path, monkeypatch):
+def test_results_and_export_json_errors(run, tmp_path):
     project = make_project(tmp_path, strategy=TWO_ROUNDS)
     task = run_search(project)
     code, out, err = run(
@@ -152,26 +141,19 @@ def test_results_and_export_json_errors_and_text(run, tmp_path, monkeypatch):
     assert error["code"] == "export_file_exists"
     assert error["message"] and error["hint"]
 
-    monkeypatch.setenv("COLUMNS", "34")
-    code, out, err = run(["search", "results", str(task.id), "--text"], project.root)
-    assert (code, err) == (0, "")
-    assert out.strip() and not out.lstrip().startswith("{")
-    lines = out.splitlines()
-    assert all(len(line) <= 34 for line in lines)
-    assert "round" in out.lower()
-    monkeypatch.setenv("COLUMNS", "180")
-    code, out, err = run(["search", "results", str(task.id), "--text"], project.root)
-    assert (code, err) == (0, "")
-    assert "timeframe" in out.lower()
-    assert "exit_mode" in out.lower()
-    assert all(len(line) <= 180 for line in out.splitlines())
-    code, out, err = run(["search", "results", "999", "--text"], project.root)
-    assert (code, out) == (1, "")
-    assert json.loads(err)["code"] == "task_not_found"
-    code, out, err = run(["jobs", "list", "--text", "extra"], project.root)
-    assert (code, out) == (2, "")
-    assert json.loads(err)["code"] == "usage_error"
-    code, out, err = run(["search", "results", "notanint", "--text"], project.root)
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["search", "results", "1", "--text"],
+        ["jobs", "list", "--text"],
+        ["jobs", "show", "1", "--text"],
+        ["jobs", "list", "extra"],
+        ["search", "results", "notanint"],
+    ],
+)
+def test_text_tables_and_wrong_arguments_are_refused(run, tmp_path, argv):
+    code, out, err = run(argv, tmp_path)
     assert (code, out) == (2, "")
     assert json.loads(err)["code"] == "usage_error"
 
@@ -217,67 +199,6 @@ def test_jobs_commands_cli_json(run, tmp_path):
     assert json.loads(err)["code"] == "task_not_found"
 
 
-def test_jobs_text_tables_with_long_names_in_narrow_terminal(
-    run, tmp_path, monkeypatch
-):
-    project = make_project(tmp_path)
-    task = create_task(
-        project.data_path,
-        "search",
-        "strategy_" + "very_long_name_" * 5,
-        "asset_" + "long_instrument_" * 5,
-        total_rounds=2,
-    )
-    start_round(project.data_path, task.id, 1, "long-round-key-1")
-    update_round_progress(project.data_path, task.id, 1, tests=123456, find_count=7)
-    for width in (18, 30, 48, 100, 140):
-        monkeypatch.setenv("COLUMNS", str(width))
-        code, out, err = run(["jobs", "list", "--text"], project.root)
-        assert (code, err) == (0, "")
-        assert all(len(line) <= width for line in out.splitlines())
-        assert "state" in out.lower()
-        assert str(task.id) in out
-        code, out, err = run(["jobs", "show", str(task.id), "--text"], project.root)
-        assert (code, err) == (0, "")
-        assert all(len(line) <= width for line in out.splitlines())
-        assert "round" in out.lower()
-        assert "123456" in out or width < 30
-        assert "strategy" in out.lower()
-        assert not out.lstrip().startswith("{")
-    code, out, err = run(["jobs", "list", "--text"], project.root)
-    assert len(out.splitlines()) > 1
-    row = start_round(project.data_path, task.id, 2, "long-round-key-2")
-    record_round_result(
-        project.data_path,
-        task.id,
-        2,
-        {
-            "round_key": "long-round-key-2",
-            "end_reason": "limit",
-            "tests": 5,
-            "discarded_tests": 0,
-            "tests_with_good_region": 0,
-            "good_region_count": 0,
-            "stored_region_count": 0,
-            "lines": 0,
-            "lines_to_scan": 0,
-            "elapsed_seconds": 1.0,
-            "last_find_test": None,
-            "find_count": 0,
-            "regions_evaluated": 30,
-            "tests_without_acceptable_region": 5,
-            "sharpe_count": 0,
-            "sharpe_mean": None,
-            "sharpe_variance": None,
-            "sharpe_best": None,
-        },
-        attempt_date="2026-01-02",
-    )
-    code, out, err = run(["jobs", "show", str(task.id), "--text"], project.root)
-    assert (code, err) == (0, "")
-    assert "done" in out.lower()
-
-
 def test_cli_search_start_stores_request_click_config_and_no_run_request(run, tmp_path):
     project = make_project(tmp_path, candles=False, marker=False)
     code, out, err = run(["search", "start", STRATEGY_NAME, INSTRUMENT], project.root)
@@ -320,26 +241,6 @@ def test_cli_resume_clears_run_requested_on_task_that_had_it_true(run, tmp_path)
     assert (code, err) == (0, "")
     assert json.loads(out)["state"] == "queued"
     assert get_task(project.data_path, task.id).run_requested is False
-
-
-def test_search_results_text_with_long_names_narrow(run, tmp_path, monkeypatch):
-    project = make_project(tmp_path, strategy=TWO_ROUNDS)
-    task = run_search(project)
-    with open_database(project.data_path) as connection:
-        with write_transaction(connection) as transaction:
-            transaction.execute(
-                "UPDATE tasks SET strategy = ?, instrument = ? WHERE id = ?",
-                ("strategy_" + "long_" * 10, "asset_" + "wide_" * 10, task.id),
-            )
-    for width in (16, 28, 44, 90):
-        monkeypatch.setenv("COLUMNS", str(width))
-        code, out, err = run(
-            ["search", "results", str(task.id), "--text"], project.root
-        )
-        assert (code, err) == (0, "")
-        assert all(len(line) <= width for line in out.splitlines())
-        assert not out.lstrip().startswith("{")
-        assert "round" in out.lower()
 
 
 def test_attempts_commands_cli(run, tmp_path):

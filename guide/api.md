@@ -39,10 +39,9 @@ Every error is JSON with `code`, `message` and `hint`:
 {"code": "task_not_found", "message": "Task 9 does not exist.", "hint": "List the jobs and use an existing task id."}
 ```
 
-- Decide by `code`. `message` and `hint` are text and may change.
+- Decide by `code`. `message` and `hint` are text and may change. No answer from the address means the device is offline.
 - Extra fields appear when they help find the problem: `field`, `file`, `line` and others such as `task_id` or `state`.
 - A page from an accepted origin can read the JSON body of error answers, including `403`, `404` and `409`.
-- No answer from the address means the device is offline.
 - Main status codes:
 
 | Status | Codes |
@@ -62,21 +61,22 @@ Codes in [the error code table](commands.md#error-codes) that are not listed her
 |---|---|
 | `GET /api/v1/health` | `status` (`"ok"`), `version` (text), `platform` (`"windows"` or `"linux"`), `restart_required` (boolean) |
 | `GET /api/v1/device` | `data_path` (text), `available_cores` (integer), `total_memory_mb` (integer), `device` (mapping of field name to `{value, origin}`) |
+| `GET /api/v1/usage` | `project` (`memory_mb`, `cpu_percent`) and `device` (`memory_mb`, `total_memory_mb`, `cpu_percent`) |
 | `GET /api/v1/worker` | worker state |
 | `POST /api/v1/worker` | worker state; marks every queued task to run and checks the queue |
 
-- `GET /api/v1/health`, `GET /api/v1/device`, `GET /api/v1/configs`, `GET /api/v1/config`, `GET /api/v1/config/schema`, `GET /api/v1/strategies`, `GET /api/v1/worker` and `GET /openapi.json` never create or change files.
+- `GET /api/v1/health`, `GET /api/v1/device`, `GET /api/v1/configs`, `GET /api/v1/config`, `GET /api/v1/config/schema`, `GET /api/v1/strategies`, `GET /api/v1/usage`, `GET /api/v1/worker` and `GET /openapi.json` never create or change files.
 - `GET /api/v1/jobs` and `GET /api/v1/jobs/{task_id}` first recover a task left `running` without a live worker: it becomes `failed` with `failure_code: "worker_crashed"`, or `cancelled` when a cancel was pending. That recovery changes the database.
+- In `usage`, `project` adds up the processes of this project's Python: API, worker, panel and `slab` commands. Both `cpu_percent` values use the whole device as 100%. They cover the time since the previous reading, so the first one is `null`, as is a value the system does not give. Readings less than 1 second apart repeat the last answer.
 - `device` values come from `configs/device.json` and `configs/defaults/device.json`; `origin` is `user` or `factory`.
 - `restart_required` is `true` when source files on disk changed after the API opened. Show a warning.
 
-Worker state has three fields:
+Worker state has three fields. `state` is `stopped`, `starting` or `running`:
 
 ```json
 {"state": "running", "started_at": "2026-12-26T14:00:00+00:00", "last_error": null}
 ```
 
-- `state`: `stopped`, `starting` or `running`.
 - `started_at`: UTC time of the worker opened by this API, with `+00:00`; `null` in `stopped` and `starting`, and for a worker opened by another process.
 - `last_error`: `null` or `{"code": "...", "message": "..."}` from the last failed opening. A worker already running is not an error. It returns to `null` when a worker opens. A worker lock that cannot be read appears as `stopped` with `last_error` `internal_error`.
 - `POST /api/v1/worker` marks all `queued` tasks with `run_requested: true` and opens the worker if it is closed. With nothing queued it returns the current state and opens nothing.
@@ -121,11 +121,11 @@ Worker state has three fields:
 
 | Route | Answer |
 |---|---|
-| `GET /api/v1/strategies` | `{"strategies": [{"name", "instruments", "parameters"}]}` |
+| `GET /api/v1/strategies` | `{"strategies": [{"name", "label", "instruments", "parameters", "parameter_labels"}]}` |
 | `POST /api/v1/searches/plan` | search plan; writes nothing |
 | `POST /api/v1/searches` | creates a queued task |
 
-- `GET /api/v1/strategies`: `instruments` is the sorted list of assets with ready ranges; `parameters` is the list of parameter names in declared order. A strategy with broken configuration stays in the list with `instruments: []` and an `error` code; `error` is absent on healthy strategies. Other strategies stay listed.
+- `GET /api/v1/strategies`: `instruments` is the sorted list of assets with ready ranges; `parameters` is the list of parameter names in declared order. `label` is the strategy name to show on a screen, and `parameter_labels` maps each parameter name to its label; labels are in Portuguese. A strategy with broken configuration stays in the list with `instruments: []` and an `error` code; `error` is absent on healthy strategies. Other strategies stay listed.
 - `POST /api/v1/searches/plan` and `POST /api/v1/searches` take:
 
 ```json
@@ -138,7 +138,7 @@ Worker state has three fields:
 ```
 
 - `strategy` and `instrument` are required. `changes` is optional and defaults to `{}`. `run` is optional and defaults to `true`.
-- `run` means "Iniciar busca": the task is stored and the worker opens if needed. `run: false` is "só colocar na fila": the task is stored and stays `queued` with `run_requested: false`. `POST /api/v1/searches/plan` ignores `run`.
+- `run` means "Iniciar busca": the task is stored and the worker opens if needed. `run: false` is "Adicionar à fila": the task is stored and stays `queued` with `run_requested: false`. `POST /api/v1/searches/plan` ignores `run`.
 - Changes in the request apply only to this plan or search; they never change saved configuration files. The screen opens with `GET /config` for `instruments/<asset>`, `strategies/<strategy>` and `search`, and sends only what the user changed.
 - Accepted keys in `changes`: `instruments/<asset>` accepts `timeframes`, `trading_days`, `first_entry_time`, `last_entry_time`, `forced_close_time`, `stop_points`; `strategies/<strategy>` accepts all fields; `search` accepts all fields except `family_min_equal_trades`.
 - A field that exists but is not accepted here is `400` with `config_invalid_value` and `field`. An unknown field name is `400` with `config_unknown_field`. A malformed body, wrong type, missing `strategy` or `instrument`, non-object `changes` or unknown body key is `400` with `usage_error`. An unknown strategy or instrument is `404` with `strategy_not_found` or `instrument_not_found`; a malformed name is `404` with `config_not_found`. A refused request creates no task.

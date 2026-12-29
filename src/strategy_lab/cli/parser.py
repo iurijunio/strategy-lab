@@ -184,4 +184,10 @@ def build_parser(handlers: dict[str, Callable]) -> ArgumentParser:
             action, help=help_text, description=help_text
         )
         action_parser.set_defaults(handler=handlers["api"])
+    tui = commands.add_parser(
+        "tui",
+        help="Open the terminal panel.",
+        description="Open the terminal panel, starting the API when it is closed.",
+    )
+    tui.set_defaults(handler=handlers["tui"])
     return parser

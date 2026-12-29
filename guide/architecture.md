@@ -10,7 +10,7 @@
 | `src/strategy_lab/importing/` | source snapshot, copy, validation and import steps |
 | `src/strategy_lab/storage/` | SQLite database, candle catalog and maintenance, candle pins and queue tables |
 | `src/strategy_lab/mining/` | search planning, signal cache, round evaluation, near copies, new finds, pyribs search and round files |
-| `src/strategy_lab/platform/` | everything that depends on the operating system: hardware memory and cores, data path, file lock, links, SQLite, bounded logs and the Windows startup value |
+| `src/strategy_lab/platform/` | everything that depends on the operating system: hardware memory and cores, memory and CPU usage, data path, file lock, links, SQLite, bounded logs and the Windows startup value |
 | `src/strategy_lab/jobs/` | task preparation, worker lock and crash recovery, search rounds, screen and job management |
 | `src/strategy_lab/api/` | HTTP API: app, protection, errors, strict JSON body check, health, device, configuration, strategy, plan, search, worker and job routes, the queue watcher, and the Windows startup command |
 | `src/strategy_lab/api_entry.py` | `slab api` entry point and background API entry point, outside `cli/` and `api/` |

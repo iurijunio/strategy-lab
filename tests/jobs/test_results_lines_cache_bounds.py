@@ -2,6 +2,7 @@ from collections import OrderedDict
 import shutil
 from types import SimpleNamespace
 
+import psutil
 from results_reference import query_items, reference_page
 from results_support import expected_lines
 
@@ -52,6 +53,23 @@ def test_cache_evicts_entries_over_line_limit(multi_results, tmp_path, monkeypat
         )
         assert answer["total_lines"] == len(first.lines)
         assert len(results_cache._ENTRIES) == 1
+    finally:
+        for key in list(results_cache._ENTRIES):
+            results_cache._drop_locked(key)
+
+
+def test_cached_search_keeps_few_threads(multi_results, monkeypatch):
+    monkeypatch.setattr(results_cache, "_ENTRIES", OrderedDict())
+    process = psutil.Process()
+    before = process.num_threads()
+    try:
+        search_lines(
+            multi_results.root,
+            multi_results.task_id,
+            params=query_items(page="1", page_size="20"),
+        )
+        assert len(results_cache._ENTRIES) == 1
+        assert process.num_threads() - before <= 4
     finally:
         for key in list(results_cache._ENTRIES):
             results_cache._drop_locked(key)

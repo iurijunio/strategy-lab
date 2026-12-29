@@ -1,21 +1,19 @@
 import json
 import sys
-from argparse import ArgumentParser
-from collections.abc import Sequence
+from argparse import ArgumentParser, Namespace
+from collections.abc import Callable, Sequence
+from importlib import import_module
 from pathlib import Path
 from typing import Any, TextIO
 
 from strategy_lab.api_entry import run_api_command
-from strategy_lab.cli.attempts_command import run_attempts
-from strategy_lab.cli.candles_command import run_candles
 from strategy_lab.cli.config_commands import run_config
-from strategy_lab.cli.doctor_command import run_doctor
-from strategy_lab.cli.jobs_command import run_jobs
 from strategy_lab.cli.parser import _UsageError, build_parser
-from strategy_lab.cli.search_command import run_search
-from strategy_lab.cli.worker_command import run_worker_command
+from strategy_lab.cli.tui_command import run_tui_command
 from strategy_lab.config.paths import project_root
 from strategy_lab.errors import SlabError
+
+Command = Callable[[Namespace, Path], dict[str, Any] | None]
 
 
 def main(argv: Sequence[str] | None = None, root: Path | None = None) -> int:
@@ -44,15 +42,24 @@ def _build_parser() -> ArgumentParser:
     return build_parser(
         {
             "config": run_config,
-            "doctor": run_doctor,
-            "candles": run_candles,
-            "search": run_search,
-            "jobs": run_jobs,
-            "attempts": run_attempts,
-            "worker": run_worker_command,
+            "doctor": _late("doctor_command", "run_doctor"),
+            "candles": _late("candles_command", "run_candles"),
+            "search": _late("search_command", "run_search"),
+            "jobs": _late("jobs_command", "run_jobs"),
+            "attempts": _late("attempts_command", "run_attempts"),
+            "worker": _late("worker_command", "run_worker_command"),
             "api": run_api_command,
+            "tui": run_tui_command,
         }
     )
+
+
+def _late(module: str, name: str) -> Command:
+    def run(args: Namespace, root: Path) -> dict[str, Any] | None:
+        command = getattr(import_module(f"strategy_lab.cli.{module}"), name)
+        return command(args, root)
+
+    return run
 
 
 def _usage_error(message: str) -> SlabError:

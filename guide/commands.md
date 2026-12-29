@@ -34,11 +34,11 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab candles delete <instrument>` | deletes the stored candles of one instrument from the project; the source never changes |
 | `slab search plan <strategy> <instrument>` | shows search rounds, their options and combination counts without running |
 | `slab search start <strategy> <instrument>` | checks strategy, instrument, configuration and plan, then queues a search task |
-| `slab search results <task>` | shows the final list in pages; `--text` prints a table |
+| `slab search results <task>` | shows the final list in pages |
 | `slab search export <task> <file>` | writes the final list as CSV, one round or all |
 | `slab search line <task> <line id>` | recomputes one line in another process and shows its trades and equity |
-| `slab jobs list` | lists tasks in queue order with rounds and progress; `--text` prints a table |
-| `slab jobs show <task>` | shows one task, its rounds and progress; `--text` prints a table |
+| `slab jobs list` | lists tasks in queue order with rounds and progress |
+| `slab jobs show <task>` | shows one task, its rounds and progress |
 | `slab jobs pause <task>` | pauses a queued task or asks a running task to pause |
 | `slab jobs resume <task>` | resumes a paused or failed task from its last finished round |
 | `slab jobs cancel <task>` | cancels a queued or paused task or asks a running task to cancel |
@@ -51,6 +51,7 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab api startup on` | turns on starting the API when the user logs on to Windows |
 | `slab api startup off` | turns off starting the API when the user logs on to Windows |
 | `slab api startup status` | shows whether the API starts with Windows and the stored command |
+| `slab tui` | opens the terminal panel, which talks only to the API |
 
 ## Config
 
@@ -132,7 +133,7 @@ On first start a task records `result_folder` as `searches/<instrument>/<strateg
 {"status": "ok", "id": 1, "strategy": "channel_breakout", "instrument": "win", "state": "queued", "total_rounds": 182, "warnings": [], "run": "slab worker", "message": "Task queued; run 'slab worker' to execute it."}
 ```
 
-`slab search results <task>` reads the rounded final lists from finished round files. It works as soon as one round is finished and says how many rounds are finished out of the total. The list is ordered by median FR descending, then round number, then line order inside the round, so pages never repeat or skip a line. Options: `--round <n>` filters one finished round, `--sweep` keeps only lines marked for the sweep, `--page <n>` (default 1), `--page-size <n>` (default 20). The default answer is JSON; `--text` prints a table sized to the terminal, with narrow terminals using key/value rows. Errors stay JSON on stderr with `--text`.
+`slab search results <task>` reads the rounded final lists from finished round files. It works as soon as one round is finished and says how many rounds are finished out of the total. The list is ordered by median FR descending, then round number, then line order inside the round, so pages never repeat or skip a line. Options: `--round <n>` filters one finished round, `--sweep` keeps only lines marked for the sweep, `--page <n>` (default 1), `--page-size <n>` (default 20).
 
 Each line has a fixed `id` written as `<round>-<line_index>`, `family_id` (`null` until families are ready), plus `round`, `round_key`, `timeframe`, `direction`, `stop_type`, `target_type`, `exit_mode`, `parameters`, `stop`, `target`, `window` (`start`, `end`, `close` as `HH:MM`), `weekdays`, `trades`, `net` (net profit), `drawdown`, `best_fr`, `median_fr`, `members`, `good_marker`, `to_scan` and `reason`. A line index starts at zero.
 
@@ -152,7 +153,7 @@ A missing, damaged or unsupported round file fails with `round_file_not_found`, 
 
 ## Jobs
 
-`slab jobs list` answers every task in id order with its rounds and progress; `slab jobs show <task>` adds the round rows. Both accept `--text` for a terminal table; errors stay JSON. A fresh project with no task answers an empty list without creating the database. `slab jobs list`, `show`, `pause`, `cancel`, `resume`, `wait` and `delete` first recover a task left `running` without a live worker: it is marked `failed` (`worker_crashed`, or `cancelled` when a cancel was pending); a live worker is not disturbed. `list` and `show` test `worker.lock` only when some task is `running`, with one attempt and no wait; other commands retry briefly. Other commands do not recover tasks, except `slab worker`, which recovers when it opens. A running round reports its stored progress (`current_round`, `current_tests`, `find_count`); a finished round is listed under `rounds`. A stored round in state `running` is shown as `running` only while the task itself is `running`; for a cancelled, failed, paused, done or queued task it is shown as `interrupted`, with its partial tests and finds kept in the round entry. For a task that is not `running`, `current_round`, `current_tests` and `find_count` are `null` (shown as `-` in `--text`).
+`slab jobs list` answers every task in id order with its rounds and progress; `slab jobs show <task>` adds the round rows. A fresh project with no task answers an empty list without creating the database. `slab jobs list`, `show`, `pause`, `cancel`, `resume`, `wait` and `delete` first recover a task left `running` without a live worker: it is marked `failed` (`worker_crashed`, or `cancelled` when a cancel was pending); a live worker is not disturbed. `list` and `show` test `worker.lock` only when some task is `running`, with one attempt and no wait; other commands retry briefly. Other commands do not recover tasks, except `slab worker`, which recovers when it opens. A running round reports its stored progress (`current_round`, `current_tests`, `find_count`); a finished round is listed under `rounds`. A stored round in state `running` is shown as `running` only while the task itself is `running`; for a cancelled, failed, paused, done or queued task it is shown as `interrupted`, with its partial tests and finds kept in the round entry. For a task that is not `running`, `current_round`, `current_tests` and `find_count` are `null`.
 
 The round entry and summary give `end_reason`: `limit`, `no_new_find`, `every_combination_tested` or `only_repeats`.
 
@@ -202,7 +203,7 @@ A deleted attempt row never returns, including after resuming the task: finished
 
 ## Worker
 
-`slab worker` runs queued tasks in arrival order until the queue is empty and nothing is running. New tasks queued while it runs are taken too. It holds `worker.lock` inside `data_path`; on opening it tries the lock for up to 1 second, and a second worker on the same data folder ends with `worker_running`. After it releases the lock, it looks at the queue again: a queued task makes it take the lock and continue, and a lock held by another process ends it with success. When it opens, it moves tasks left `running` by a dead worker to `failed` (`worker_crashed`), or to `cancelled` when a cancel was pending, removes recorded pending task folders and their empty parent folders up to `data/searches`, and round temporary files, and removes `slab-duckdb-*` folders directly inside the system temp folder whose last change is over 7 days old (links are never followed and failures are ignored). Those recovered tasks are listed in the answer under `recovered`, each with `id`, `state` (`failed` or `cancelled`) and `failure_code`; `recovered` is empty when there were none.
+`slab worker` runs queued tasks in arrival order until the queue is empty and nothing is running. New tasks queued while it runs are taken too. It holds `worker.lock` inside `data_path`; on opening it tries the lock for up to 1 second, and a second worker on the same data folder ends with `worker_running`. After it releases the lock, it looks at the queue again: a queued task makes it take the lock and continue, and a lock held by another process ends it with success. When it opens, it moves tasks left `running` by a dead worker to `failed` (`worker_crashed`), or to `cancelled` when a cancel was pending, removes recorded pending task folders and their empty parent folders up to `data/searches`, and round temporary files, and removes `slab-duckdb-*` folders directly inside the system temp folder whose last change is over 7 days old (links are never followed and failures are ignored). Those recovered tasks are listed in the answer under `recovered`, each with `id`, `state` (`failed` or `cancelled`) and `failure_code`; `recovered` is empty when there were none. A worker opened by the API or the panel is replaced by a new process every 5 rounds to release memory: the task goes back to `queued` for a few seconds, keeps its finished rounds and continues by itself. `slab worker` typed in a terminal is not replaced.
 
 - Only when stderr is a terminal, it draws one block updated in place: task, strategy, instrument, state, result folder and size, memory used against `max_memory_mb`, current and total rounds, elapsed time and estimate, tests against the ceiling, new finds with the minimum FR, last rounds and warnings. Elapsed and estimate sum finished round times, so a pause does not count; without a finished round the estimate says `not available yet`.
 - The answer on stdout is JSON. Warnings from failed imports and from rounded `last_entry_time` or `forced_close_time` appear there and on the screen, also when a task is resumed. Without stored candles, the failed import fails the task.
@@ -241,6 +242,30 @@ The API base path is `/api/v1`; the OpenAPI description stays at `/openapi.json`
 ```
 
 When the API runs without a window, its output and startup errors go to `data_path/api.log`. While no other process holds the log, it rotates at about 1 MB to `data_path/api.log.1`, replacing the previous backup. Requests are not logged; `access_log` stays off. If another process holds the log and rotation fails, the API keeps appending without losing lines and the file can grow until rotation succeeds. If the project folder is missing, run `slab api` in a terminal to see the error. If the data folder is unusable before the log opens, nothing is recorded; run `slab doctor` to see `data_path_unusable`. On systems other than Windows, all three actions fail with `startup_unsupported`.
+
+## Terminal panel
+
+`slab tui` opens a panel in the terminal, with texts in Portuguese. It talks only to the HTTP API, at the address in the `api` configuration. If the API is closed, the panel starts it without another window and closes it on exit; an API that was already open stays open. Closing the panel never stops a running search. When the API does not open, the panel shows the reason and a button to try again.
+
+The top of the screen shows the state of the API and the worker, and the memory and CPU of strategy-lab and of the whole device. Both CPU values use the same scale: 100% is the whole device. A value the system does not provide appears as `-`.
+
+| Area | Key | What it does |
+|---|---|---|
+| `Painel` | `1` | queue, progress of the selected search and its best lines |
+| `Nova busca` | `2` | creates a search; changed ranges, timeframes and directions apply only to that search and never change the saved configuration |
+| `Linhas` | `3` | lines of the search selected in `Painel`, with filters, sorting and pages |
+
+| Where | Keys |
+|---|---|
+| `Painel` | `i` start, `p` pause, `r` resume, `c` cancel, `x` delete, `Enter` on a best line opens it |
+| `Linhas` | `n` next page, `b` previous page, `f` filters, `u` reload, `Enter` opens the line |
+| Opened line | `Esc` goes back, even before the calculation ends |
+| Confirmation of cancel and delete | `s` yes, `n` or `Esc` no |
+| Main screen | `q` quits |
+
+In `Nova busca`, use a comma for decimals. The two buttons become available when the API accepts the plan: `Iniciar busca` runs the search and `Adicionar à fila` only stores it.
+
+Use the keys in the footer or the mouse. It needs an interactive terminal: with redirected input or output it fails with `usage_error`. On Windows, use Windows Terminal.
 
 ## Error codes
 

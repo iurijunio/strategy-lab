@@ -79,6 +79,8 @@ if os.name == "nt":
         wintypes.DWORD,
     ]
     _psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+    _psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+    _psapi.EmptyWorkingSet.restype = wintypes.BOOL
 
     def _read_windows_total_memory_bytes() -> int:
         status = _MemoryStatusEx()
@@ -96,6 +98,11 @@ if os.name == "nt":
         ):
             raise OSError("GetProcessMemoryInfo failed")
         return int(counters.WorkingSetSize)
+
+    def _trim_windows_memory() -> None:
+        process = _kernel32.GetCurrentProcess()
+        if not _psapi.EmptyWorkingSet(process):
+            raise OSError("EmptyWorkingSet failed")
 
 
 def available_cores() -> int:
@@ -118,3 +125,18 @@ def process_memory_bytes() -> int:
     if os.name == "nt":
         return _read_windows_process_memory_bytes()
     return _read_linux_process_memory_bytes()
+
+
+def trim_process_memory() -> None:
+    if os.name == "nt":
+        _trim_windows_memory()
+        return
+    import ctypes
+
+    libc = ctypes.CDLL(None)
+    trim = getattr(libc, "malloc_trim", None)
+    if trim is None:
+        return
+    trim.argtypes = [ctypes.c_size_t]
+    trim.restype = ctypes.c_int
+    trim(0)
