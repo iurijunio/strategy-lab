@@ -34,11 +34,11 @@ Decide by `code`, which is stable. The text of `message` and `hint` may change.
 | `slab candles delete <instrument>` | deletes the stored candles of one instrument from the project; the source never changes |
 | `slab search plan <strategy> <instrument>` | shows search rounds, their options and combination counts without running |
 | `slab search start <strategy> <instrument>` | checks strategy, instrument, configuration and plan, then queues a search task |
-| `slab search results <task>` | shows the final list in pages; `--text` prints a table |
+| `slab search results <task>` | shows the final list in pages |
 | `slab search export <task> <file>` | writes the final list as CSV, one round or all |
 | `slab search line <task> <line id>` | recomputes one line in another process and shows its trades and equity |
-| `slab jobs list` | lists tasks in queue order with rounds and progress; `--text` prints a table |
-| `slab jobs show <task>` | shows one task, its rounds and progress; `--text` prints a table |
+| `slab jobs list` | lists tasks in queue order with rounds and progress |
+| `slab jobs show <task>` | shows one task, its rounds and progress |
 | `slab jobs pause <task>` | pauses a queued task or asks a running task to pause |
 | `slab jobs resume <task>` | resumes a paused or failed task from its last finished round |
 | `slab jobs cancel <task>` | cancels a queued or paused task or asks a running task to cancel |
@@ -133,7 +133,7 @@ On first start a task records `result_folder` as `searches/<instrument>/<strateg
 {"status": "ok", "id": 1, "strategy": "channel_breakout", "instrument": "win", "state": "queued", "total_rounds": 182, "warnings": [], "run": "slab worker", "message": "Task queued; run 'slab worker' to execute it."}
 ```
 
-`slab search results <task>` reads the rounded final lists from finished round files. It works as soon as one round is finished and says how many rounds are finished out of the total. The list is ordered by median FR descending, then round number, then line order inside the round, so pages never repeat or skip a line. Options: `--round <n>` filters one finished round, `--sweep` keeps only lines marked for the sweep, `--page <n>` (default 1), `--page-size <n>` (default 20). The default answer is JSON; `--text` prints a table sized to the terminal, with narrow terminals using key/value rows. Errors stay JSON on stderr with `--text`.
+`slab search results <task>` reads the rounded final lists from finished round files. It works as soon as one round is finished and says how many rounds are finished out of the total. The list is ordered by median FR descending, then round number, then line order inside the round, so pages never repeat or skip a line. Options: `--round <n>` filters one finished round, `--sweep` keeps only lines marked for the sweep, `--page <n>` (default 1), `--page-size <n>` (default 20).
 
 Each line has a fixed `id` written as `<round>-<line_index>`, `family_id` (`null` until families are ready), plus `round`, `round_key`, `timeframe`, `direction`, `stop_type`, `target_type`, `exit_mode`, `parameters`, `stop`, `target`, `window` (`start`, `end`, `close` as `HH:MM`), `weekdays`, `trades`, `net` (net profit), `drawdown`, `best_fr`, `median_fr`, `members`, `good_marker`, `to_scan` and `reason`. A line index starts at zero.
 
@@ -153,7 +153,7 @@ A missing, damaged or unsupported round file fails with `round_file_not_found`, 
 
 ## Jobs
 
-`slab jobs list` answers every task in id order with its rounds and progress; `slab jobs show <task>` adds the round rows. Both accept `--text` for a terminal table; errors stay JSON. A fresh project with no task answers an empty list without creating the database. `slab jobs list`, `show`, `pause`, `cancel`, `resume`, `wait` and `delete` first recover a task left `running` without a live worker: it is marked `failed` (`worker_crashed`, or `cancelled` when a cancel was pending); a live worker is not disturbed. `list` and `show` test `worker.lock` only when some task is `running`, with one attempt and no wait; other commands retry briefly. Other commands do not recover tasks, except `slab worker`, which recovers when it opens. A running round reports its stored progress (`current_round`, `current_tests`, `find_count`); a finished round is listed under `rounds`. A stored round in state `running` is shown as `running` only while the task itself is `running`; for a cancelled, failed, paused, done or queued task it is shown as `interrupted`, with its partial tests and finds kept in the round entry. For a task that is not `running`, `current_round`, `current_tests` and `find_count` are `null` (shown as `-` in `--text`).
+`slab jobs list` answers every task in id order with its rounds and progress; `slab jobs show <task>` adds the round rows. A fresh project with no task answers an empty list without creating the database. `slab jobs list`, `show`, `pause`, `cancel`, `resume`, `wait` and `delete` first recover a task left `running` without a live worker: it is marked `failed` (`worker_crashed`, or `cancelled` when a cancel was pending); a live worker is not disturbed. `list` and `show` test `worker.lock` only when some task is `running`, with one attempt and no wait; other commands retry briefly. Other commands do not recover tasks, except `slab worker`, which recovers when it opens. A running round reports its stored progress (`current_round`, `current_tests`, `find_count`); a finished round is listed under `rounds`. A stored round in state `running` is shown as `running` only while the task itself is `running`; for a cancelled, failed, paused, done or queued task it is shown as `interrupted`, with its partial tests and finds kept in the round entry. For a task that is not `running`, `current_round`, `current_tests` and `find_count` are `null`.
 
 The round entry and summary give `end_reason`: `limit`, `no_new_find`, `every_combination_tested` or `only_repeats`.
 

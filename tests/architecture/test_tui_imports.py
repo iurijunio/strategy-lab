@@ -96,6 +96,11 @@ def test_other_commands_do_not_load_the_panel():
     )
 
 
+def test_commands_load_the_calculation_libraries_only_when_used():
+    heavy = ["numpy", "numba", "duckdb", "scipy"]
+    assert loaded_modules("strategy_lab.cli.main", heavy) == []
+
+
 def test_panel_loads_no_product_layer_beyond_the_configuration():
     refused = [
         f"strategy_lab.{name}" for name in ("api", "cli", "jobs", "mining", "storage")

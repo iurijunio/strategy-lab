@@ -1,7 +1,6 @@
 import pytest
 from job_support import make_project, make_task
 
-from strategy_lab.cli.main import main
 from strategy_lab.jobs.manage.view import list_jobs, show_job
 from strategy_lab.storage.queue.rounds import (
     list_rounds,
@@ -48,43 +47,3 @@ def test_view_shows_interrupted_round_and_hides_active_progress(tmp_path, target
     assert stored[0].state == "running"
     assert stored[0].summary["tests"] == 12
     assert stored[0].summary["find_count"] == 3
-
-
-@pytest.mark.parametrize("target", ["cancelled", "failed", "resumed"])
-def test_show_text_marks_round_interrupted_and_keeps_partial_counts(
-    tmp_path, target, capsys, monkeypatch
-):
-    monkeypatch.setenv("COLUMNS", "120")
-    project = make_project(tmp_path)
-    task = make_interrupted(project, target)
-    capsys.readouterr()
-    code = main(["jobs", "show", str(task.id), "--text"], root=project.root)
-    out = capsys.readouterr().out
-    assert code == 0
-    assert "interrupted" in out
-    assert "None" not in out
-    assert "12" in out
-    monkeypatch.setenv("COLUMNS", "30")
-    capsys.readouterr()
-    code = main(["jobs", "show", str(task.id), "--text"], root=project.root)
-    out = capsys.readouterr().out
-    assert code == 0
-    assert "interrupted" in out
-    assert "None" not in out
-    assert "12" in out
-    assert "3" in out
-
-
-@pytest.mark.parametrize("target", ["cancelled", "failed", "resumed"])
-def test_list_text_does_not_report_active_progress_for_finished_task(
-    tmp_path, target, capsys, monkeypatch
-):
-    monkeypatch.setenv("COLUMNS", "120")
-    project = make_project(tmp_path)
-    make_interrupted(project, target)
-    capsys.readouterr()
-    code = main(["jobs", "list", "--text"], root=project.root)
-    out = capsys.readouterr().out
-    assert code == 0
-    assert "None" not in out
-    assert "interrupted" not in out

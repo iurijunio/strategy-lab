@@ -45,6 +45,7 @@ class Dashboard(VerticalScroll):
         self._loaded_rounds: int | None = None
         self._best: dict[str, dict[str, Any]] = {}
         self._busy = False
+        self._allowed: list[bool | None] = []
 
     def compose(self) -> ComposeResult:
         with Vertical(id="task-frame", classes="frame") as frame:
@@ -84,7 +85,7 @@ class Dashboard(VerticalScroll):
         fill_table(table, rows, start=next(running, None))
         self._show_note("#queue-note", "" if tasks else texts.NO_SEARCH)
         self._select(current_key(table))
-        self.refresh_bindings()
+        self._refresh_actions()
 
     def select_task(self, task_id: int) -> None:
         if str(task_id) in self._tasks:
@@ -100,6 +101,12 @@ class Dashboard(VerticalScroll):
         if parameters[0] == "start":
             return _is_stored(task) or None
         return parameters[0] in ALLOWED.get(task["state"], ()) or None
+
+    def _refresh_actions(self) -> None:
+        allowed = [self.check_action("task", (name,)) for name in texts.ACTIONS]
+        if allowed != self._allowed:
+            self._allowed = allowed
+            self.refresh_bindings()
 
     @on(DataTable.RowHighlighted, "#queue")
     def _row_changed(self) -> None:
@@ -121,7 +128,7 @@ class Dashboard(VerticalScroll):
         self.workers.cancel_group(self, "best")
         self._show_task(self._tasks.get(key or ""))
         self._show_best([], "")
-        self.refresh_bindings()
+        self._refresh_actions()
         if key is not None:
             self.follow_task(key)
 
@@ -137,7 +144,7 @@ class Dashboard(VerticalScroll):
                 continue
             self._tasks[key] = task
             self._show_task(task)
-            self.refresh_bindings()
+            self._refresh_actions()
             if task["rounds_done"] != self._loaded_rounds:
                 self._loaded_rounds = task["rounds_done"]
                 self.load_best(key)

@@ -13,6 +13,7 @@ from panel_support import (
 )
 from queue_support import INSTRUMENT, STRATEGY_NAME, make_api_project
 from textual.widgets import DataTable, ProgressBar
+from textual.widgets._footer import FooterKey
 
 from strategy_lab.storage.queue.tasks import get_task
 from strategy_lab.tui import app as panel_module
@@ -155,6 +156,30 @@ def test_cancel_and_delete_need_confirmation(queue, key, after, width):
             assert shown(app, "#task") == texts.NO_SELECTION
 
     run_panel(app, scenario, width)
+
+
+def test_footer_is_rebuilt_only_when_the_actions_change(queue):
+    asyncio.run(ask(queue))
+    app = SlabTui(queue[0].root, transport=queue[2])
+
+    def keys():
+        return {key.action: key for key in app.screen.query(FooterKey)}
+
+    async def scenario(pilot):
+        await wait_ready(pilot)
+        await wait_until(pilot, lambda: selected(app) == "1")
+        await pilot.pause(0.3)
+        before, asked = keys(), len(queue[2].requests)
+        await wait_until(pilot, lambda: len(queue[2].requests) > asked + 40)
+        assert before and keys() == before
+        assert before["task('resume')"].has_class("-disabled")
+        await pilot.press("p")
+        await wait_until(pilot, lambda: state(queue, 1) == "paused")
+        await wait_until(
+            pilot, lambda: not keys()["task('resume')"].has_class("-disabled")
+        )
+
+    run_panel(app, scenario)
 
 
 def test_stored_search_can_be_started(queue):

@@ -5,13 +5,12 @@ from pathlib import Path
 import tempfile
 import threading
 
-import duckdb
-
 from strategy_lab.errors import SlabError
 from strategy_lab.mining.files.results_reader import configure_results_connection
 from strategy_lab.mining.files.results_sql import load_round_into_results
 from strategy_lab.mining.files.round_files import round_paths
 from strategy_lab.platform.links import is_link
+from trading_core.candles.duckdb_session import open_memory
 
 MAX_CACHED_SEARCHES = 4
 MAX_CACHED_LINES = 200_000
@@ -40,7 +39,7 @@ class _Entry:
 def _new_entry() -> _Entry:
     temp = tempfile.TemporaryDirectory(prefix="slab-duckdb-")
     try:
-        connection = duckdb.connect(":memory:", config={"temp_directory": temp.name})
+        connection = open_memory(temp.name)
         configure_results_connection(connection)
     except BaseException:
         temp.cleanup()
