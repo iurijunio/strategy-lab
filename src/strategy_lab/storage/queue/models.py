@@ -4,7 +4,7 @@ from typing import Any
 
 ALLOWED_TRANSITIONS = {
     "queued": frozenset({"running", "paused", "cancelled"}),
-    "running": frozenset({"queued", "paused", "done", "failed", "cancelled"}),
+    "running": frozenset({"paused", "done", "failed", "cancelled"}),
     "paused": frozenset({"queued", "cancelled"}),
     "failed": frozenset({"queued"}),
     "done": frozenset(),
