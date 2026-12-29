@@ -9,6 +9,12 @@ def number(value: float | None, places: int = 0) -> str:
     return f"{value:,.{places}f}".translate(str.maketrans(",.", ".,"))
 
 
+def decimal(value: float | None) -> str:
+    if value is None:
+        return texts.EMPTY
+    return number(value, 2).rstrip("0").rstrip(",")
+
+
 def duration(seconds: float | None) -> str:
     if seconds is None:
         return texts.EMPTY
@@ -29,6 +35,13 @@ def signed(value: float | None) -> Text:
 
 def right(value: float | None, places: int = 0) -> Text:
     return Text(number(value, places), justify="right")
+
+
+def fr(value: float | None, places: int = 2, bold: bool = False) -> Text:
+    styles = ["bold"] if bold else []
+    if value:
+        styles.append(theme.PROFIT if value > 0 else theme.LOSS)
+    return Text(number(value, places), style=" ".join(styles), justify="right")
 
 
 def direction(name: str) -> Text:

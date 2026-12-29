@@ -16,6 +16,7 @@ from strategy_lab.tui.api.address import api_base_url
 from strategy_lab.tui.api.client import ApiClient, ApiRefusal
 from strategy_lab.tui.api.session import ApiSession
 from strategy_lab.tui.dashboard import Dashboard
+from strategy_lab.tui.families.area import FamiliesArea
 from strategy_lab.tui.lines import Lines
 from strategy_lab.tui.new_search import NewSearch, SearchCreated
 from strategy_lab.tui.problems import problem_text
@@ -29,7 +30,7 @@ FULL_COLUMNS = 130
 
 class SlabTui(App[None]):
     TITLE = texts.APP_NAME
-    CSS_PATH = "panel.tcss"
+    CSS_PATH = ["panel.tcss", "families/families.tcss"]
     ENABLE_COMMAND_PALETTE = False
     AUTO_FOCUS = "#queue"
     HORIZONTAL_BREAKPOINTS = [
@@ -77,6 +78,7 @@ class SlabTui(App[None]):
                 yield Dashboard(id="dashboard", classes="area")
                 yield NewSearch(id="new_search", classes="area")
                 yield Lines(id="lines", classes="area")
+                yield FamiliesArea(id="families", classes="area")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -104,6 +106,8 @@ class SlabTui(App[None]):
             self.query_one(NewSearch).open()
         elif area == "lines":
             self.query_one(Lines).open(self.query_one(Dashboard).selected_task)
+        elif area == "families":
+            self.query_one(FamiliesArea).open(self.query_one(Dashboard).selected_task)
         else:
             self.query_one(f"#{area}").focus()
 

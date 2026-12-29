@@ -28,8 +28,17 @@ def _stop(line: dict[str, Any]) -> str:
     return f"{plain(line['stop'])} {texts.STOP_UNITS.get(kind, kind)}"
 
 
+def _stop_cell(line: dict[str, Any]) -> str:
+    kind = line["stop_type"]
+    return f"{formats.decimal(line['stop'])} {texts.STOP_UNITS.get(kind, kind)}"
+
+
 def _target(line: dict[str, Any]) -> str:
     return f"{plain(line['target'])}x"
+
+
+def _target_cell(line: dict[str, Any]) -> str:
+    return f"{formats.decimal(line['target'])}x"
 
 
 def _yes_no(value: bool) -> str:
@@ -37,20 +46,24 @@ def _yes_no(value: bool) -> str:
 
 
 LINE_CELLS = {
-    "timeframe": lambda line: Text(line["timeframe"]),
+    "timeframe": lambda line: Text(line["timeframe"], style=theme.RUNNING),
     "direction": lambda line: formats.direction(line["direction"]),
-    "median_fr": lambda line: formats.right(line["median_fr"], 2),
-    "best_fr": lambda line: formats.right(line["best_fr"], 2),
+    "median_fr": lambda line: formats.fr(line["median_fr"], bold=True),
+    "best_fr": lambda line: formats.fr(line["best_fr"]),
     "trades": lambda line: formats.right(line["trades"]),
     "net": lambda line: formats.signed(line["net"]),
     "drawdown": lambda line: formats.right(line["drawdown"], 2),
-    "stop": lambda line: _right(_stop(line)),
-    "target": lambda line: _right(_target(line)),
-    "window.start": lambda line: Text(line["window"]["start"]),
-    "window.end": lambda line: Text(line["window"]["end"]),
-    "weekdays": lambda line: Text(_days(line["weekdays"])),
+    "stop": lambda line: Text(_stop_cell(line), style=theme.LOSS, justify="right"),
+    "target": lambda line: Text(
+        _target_cell(line), style=theme.PROFIT, justify="right"
+    ),
+    "window.start": lambda line: Text(line["window"]["start"], style=theme.MUTED),
+    "window.end": lambda line: Text(line["window"]["end"], style=theme.MUTED),
+    "weekdays": lambda line: Text(_days(line["weekdays"]), style=theme.MUTED),
     "stop_type": lambda line: Text(_named(texts.STOP_TYPES, line["stop_type"])),
-    "exit_mode": lambda line: Text(_named(texts.EXIT_MODES, line["exit_mode"])),
+    "exit_mode": lambda line: Text(
+        _named(texts.EXIT_MODES, line["exit_mode"]), style=theme.MUTED
+    ),
     "round": lambda line: formats.right(line["round"]),
     "members": lambda line: formats.right(line["members"]),
 }

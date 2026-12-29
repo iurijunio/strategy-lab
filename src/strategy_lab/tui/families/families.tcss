@@ -1,0 +1,22 @@
+#families Static,
+#family-opened Static {
+    height: auto;
+}
+
+#families-note,
+#family-note {
+    color: $warning;
+}
+
+#family-rows,
+#family-lines {
+    min-height: 8;
+}
+
+#family-opened {
+    height: 1fr;
+}
+
+FamilyScreen {
+    background: $background;
+}

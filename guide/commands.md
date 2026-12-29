@@ -254,11 +254,14 @@ The top of the screen shows the state of the API and the worker, and the memory 
 | `Painel` | `1` | queue, progress of the selected search and its best lines |
 | `Nova busca` | `2` | creates a search; changed ranges, timeframes and directions apply only to that search and never change the saved configuration |
 | `Linhas` | `3` | lines of the search selected in `Painel`, with filters, sorting and pages |
+| `Famílias` | `4` | groups of similar lines of the search selected in `Painel`, with the grouping state of each timeframe |
 
 | Where | Keys |
 |---|---|
 | `Painel` | `i` start, `p` pause, `r` resume, `c` cancel, `x` delete, `Enter` on a best line opens it |
 | `Linhas` | `n` next page, `b` previous page, `f` filters, `u` reload, `Enter` opens the line |
+| `Famílias` | `o` next sort column, `d` invert the order, `n` next page, `b` previous page, `u` reload, `Enter` opens the family |
+| Opened family | `n` next page, `b` previous page, `Enter` opens a line, `Esc` goes back |
 | Opened line | `Esc` goes back, even before the calculation ends |
 | Confirmation of cancel and delete | `s` yes, `n` or `Esc` no |
 | Main screen | `q` quits |

@@ -4,6 +4,7 @@ AREAS = {
     "dashboard": "Painel",
     "new_search": "Nova busca",
     "lines": "Linhas",
+    "families": "Famílias",
 }
 MENU_TITLE = "Menu"
 
@@ -147,21 +148,56 @@ FILTER_PROBLEM = "Filtro inválido. Horário no formato hh:mm e decimais com ví
 LINE_COLUMNS = {
     "timeframe": "Tempo",
     "direction": "Direção",
-    "median_fr": "FR mediano",
-    "best_fr": "Melhor FR",
+    "median_fr": "FR med.",
+    "best_fr": "FR máx.",
     "trades": "Operações",
     "net": "Lucro",
     "drawdown": "Queda máx.",
     "stop": "Stop",
     "target": "Alvo",
-    "window.start": "Primeira entrada",
-    "window.end": "Última entrada",
+    "window.start": "1ª entrada",
+    "window.end": "Últ. entrada",
     "weekdays": "Dias",
     "stop_type": "Tipo de stop",
     "exit_mode": "Saída",
     "round": "Rodada",
     "members": "Quase-cópias",
 }
+FAMILY_COLUMNS = {
+    "family": "Família",
+    "timeframe": "Tempo",
+    "lines": "Linhas",
+    "median_fr": "FR med.",
+    "best_fr": "FR máx.",
+    "direction": "Direção",
+    "stop": "Stop",
+    "target": "Alvo",
+    "window": "Horário",
+    "weekdays": "Dias",
+    "exit": "Saída",
+}
+FAMILY_SUMMARY_TITLES = {
+    "windows": "Horários",
+    "weekday_groups": "Grupos de dias",
+    "stop_types": "Tipos de stop",
+    "exits": "Saídas",
+    "rounds": "Rodadas",
+}
+STOP_CELL_UNITS = {"points": "pts", "percent": "%"}
+WINDOW_COUNT = "{count} horários"
+WEEKDAY_GROUP_COUNT = "{count} grupos"
+NO_FAMILIES = "Nenhuma família encontrada."
+FAMILIES_GROUPING = "Famílias ainda sendo agrupadas."
+GROUPING_STATES = {
+    "waiting": "aguardando",
+    "queued": "na fila",
+    "running": "agrupando",
+    "failed": "falhou",
+    "missing": "não agrupada",
+}
+NEXT_SORT = "Próxima ordenação"
+INVERT_ORDER = "Inverter a ordem"
+OPENED_FAMILY = "Família {family} da busca #{task}"
 SWEEP = "Para a varredura"
 STOP_TYPES = {"points": "pontos", "percent": "porcentagem"}
 STOP_UNITS = {"points": "pontos", "percent": "%"}
@@ -229,6 +265,10 @@ ERRORS = {
     "config_unknown_field": "Campo desconhecido na configuração.",
     "candles_not_found": "Candles da busca não encontrados.",
     "line_not_found": "Linha não encontrada.",
+    "family_not_found": "Família não encontrada.",
+    "family_file_not_found": "Arquivo de famílias não encontrado.",
+    "family_file_corrupted": "Arquivo de famílias danificado.",
+    "family_format_unsupported": "Formato de arquivo de famílias não suportado.",
     "memory_limit": "Limite de memória do aparelho atingido.",
     "query_memory_limit": "Limite de memória da consulta atingido.",
     "round_file_corrupted": "Arquivo de resultados danificado.",

@@ -39,7 +39,7 @@ class Lines(VerticalScroll):
         yield LineFilters(id="filters")
         yield Static(id="lines-page", markup=False)
         yield Static(id="lines-note", markup=False)
-        yield DataTable(id="line-rows", cursor_type="row")
+        yield DataTable(id="line-rows", cursor_type="row", zebra_stripes=True)
 
     def open(self, task: dict[str, Any] | None) -> None:
         self.query_one("#line-rows").focus()

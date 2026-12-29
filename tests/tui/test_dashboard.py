@@ -122,6 +122,7 @@ def test_pause_and_resume_work_without_confirmation(queue, width):
             pilot,
             lambda: table_rows(app, "#queue")["1"][2] == texts.TASK_STATES["paused"],
         )
+        await wait_until(pilot, lambda: not app.query_one("#dashboard")._busy)
         await pilot.press("r")
         await wait_until(pilot, lambda: state(queue, 1) == "queued")
 
@@ -288,17 +289,7 @@ def test_unknown_state_does_not_end_the_panel(queue):
     run_panel(app, scenario)
 
 
-@pytest.mark.parametrize(
-    ("name", "color"),
-    [
-        ("queued", theme.MUTED),
-        ("running", theme.RUNNING),
-        ("paused", theme.WARNING),
-        ("done", theme.PROFIT),
-        ("failed", theme.LOSS),
-        ("cancelled", theme.MUTED),
-    ],
-)
+@pytest.mark.parametrize(("name", "color"), list(theme.TASK_COLORS.items()))
 def test_each_state_has_its_color_and_text(name, color):
     task = {"state": name, "pending_request": None, "run_requested": True}
     cell = dashboard.formats.task_state(task)

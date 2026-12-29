@@ -28,6 +28,14 @@ TASK_COLORS = {
     "cancelled": MUTED,
 }
 DIRECTION_COLORS = {"long": LONG, "short": SHORT}
+GROUPING_COLORS = {
+    "ready": PROFIT,
+    "running": RUNNING,
+    "queued": MUTED,
+    "waiting": MUTED,
+    "failed": LOSS,
+    "missing": WARNING,
+}
 
 THEME = Theme(
     name="slab",
